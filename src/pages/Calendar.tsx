@@ -325,7 +325,7 @@ function IdealTab() {
       >
         {editing && (
           <div className="space-y-3">
-            <Input autoFocus value={editing.title ?? ''} onChange={(e) => setEditing({ ...editing, title: e.target.value })} placeholder="Deep work, Gym, Family dinner…" />
+            <Input autoFocus value={editing.title ?? ''} onChange={(e) => setEditing({ ...editing, title: e.target.value })} placeholder="Deep work, Study session, Family dinner…" />
             <div className="grid grid-cols-3 gap-3">
               <Field label="Category">
                 <Select value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })}>

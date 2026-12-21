@@ -130,21 +130,6 @@ export interface GoalTemplate {
 
 export const GOAL_TEMPLATES: GoalTemplate[] = [
   {
-    key: 'bulking',
-    label: 'Gym & Bulking',
-    emoji: '🏋️',
-    title: 'Gym & Lean Bulk',
-    why: 'Build strength, muscle mass, and consistent training habits.',
-    area: 'health',
-    horizon: 'quarter',
-    notes: 'Training split:\n- Push / Pull / Legs or Upper / Lower\n- Target calorie surplus + daily protein goal',
-    keyResults: [
-      { title: 'Body weight target', start: 70, current: 70, target: 75, unit: 'kg', source: 'metric:weight' },
-      { title: 'Workouts completed', start: 0, current: 0, target: 48, unit: 'sessions', source: 'workouts' },
-    ],
-    tasks: ['Set up training split & starting lifts', 'Plan high-protein staple meals', 'Track morning body weight 3x/week'],
-  },
-  {
     key: 'scholarship',
     label: 'Scholarship Application',
     emoji: '🎓',

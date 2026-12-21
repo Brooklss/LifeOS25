@@ -16,7 +16,7 @@ const QUICK = [
   { label: 'Plan my day', prompt: 'Based on my open tasks, goals and energy patterns, help me plan today. Pick my top 3 priorities and suggest when to do deep work.' },
   { label: 'Break down a goal', prompt: 'Pick my most important active goal and break it into weekly tactics for a 12 Week Year plan. Make each tactic specific and measurable.' },
   { label: 'Analyze my habits', prompt: 'Look at my habits and streaks. Which are working, which are failing, and how can I redesign the failing ones using Atomic Habits principles?' },
-  { label: 'Why am I tired?', prompt: 'Look at my sleep, mood, energy and workout data. What patterns do you see, and what should I change?' },
+  { label: 'Why am I tired?', prompt: 'Look at my sleep, mood, energy and focus data. What patterns do you see, and what should I change?' },
   { label: 'Hold me accountable', prompt: 'Be a tough but kind accountability coach. Review my 12-week execution score and tell me honestly where I am falling short.' },
 ];
 

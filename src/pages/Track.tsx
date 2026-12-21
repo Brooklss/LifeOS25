@@ -2,16 +2,15 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { addDays, format } from 'date-fns';
 import {
-  SlidersHorizontal, Plus, Trash2, Dumbbell, Flame, FileText, Pin, PinOff,
-  Minus, Moon, Check, ArrowUpRight,
+  SlidersHorizontal, Plus, Trash2, HeartPulse, Flame, FileText, Pin, PinOff,
+  Check, ArrowUpRight,
 } from 'lucide-react';
 import {
   LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine,
 } from 'recharts';
-import { useCol, upsert, patch, remove } from '../lib/store';
+import { useCol, upsert, remove } from '../lib/store';
 import { useSettings } from '../lib/settings';
 import { removeWithUndo } from '../lib/actions';
-import { award } from '../lib/xp';
 import { toast } from '../lib/bus';
 import {
   HABIT_COLORS, HABIT_ICONS, bestStreak, completionRate, currentStreak, isDoneOn, isScheduled, logMap,
@@ -19,13 +18,13 @@ import {
 import {
   BUILTIN_METRICS, addDailyMetric, latestMetric, metricMap, recentDateSeries, saveTracker, setDailyMetric, trackerMetricType, useTrackers,
 } from '../lib/trackers';
-import { cn, dstr, pd, round, sum, timeToMin, todayStr, uid } from '../lib/utils';
+import { cn, dstr, pd, round, sum, timeToMin, todayStr } from '../lib/utils';
 import {
   Card, PageHeader, Tabs, Button, Input, Textarea, Select, Field, Modal, Empty,
-  CheckCircle, Chip, ColorPicker, EmojiPicker, Stat, Stars,
+  CheckCircle, Chip, ColorPicker, EmojiPicker, Stars,
 } from '../components/ui';
 import { HabitRow } from '../components/HabitRow';
-import type { Habit, TrackerDef, Workout } from '../lib/types';
+import type { Habit, TrackerDef } from '../lib/types';
 
 type Tab = 'trackers' | 'body' | 'habits' | 'notes';
 const tip = { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12 };
@@ -38,7 +37,7 @@ export default function Track() {
       <PageHeader
         icon={<SlidersHorizontal size={20} />}
         title="Track"
-        subtitle="Track anything — gym, bulking macros, study hours, habits, or quick notes."
+        subtitle="Track anything — custom metrics, health, study hours, habits, or quick notes."
         actions={
           <div className="hidden sm:flex items-center gap-1.5 text-xs text-muted">
             <Link to="/finance" className="px-2.5 py-1.5 rounded-xl bg-surface border border-line hover:text-fg flex items-center gap-1">
@@ -56,14 +55,14 @@ export default function Track() {
         onChange={setTab}
         tabs={[
           { key: 'trackers', label: 'Trackers', icon: <SlidersHorizontal size={14} /> },
-          { key: 'body', label: 'Gym & Body', icon: <Dumbbell size={14} /> },
+          { key: 'body', label: 'Health', icon: <HeartPulse size={14} /> },
           { key: 'habits', label: 'Habits', icon: <Flame size={14} /> },
           { key: 'notes', label: 'Notes & Log', icon: <FileText size={14} /> },
         ]}
       />
 
       {tab === 'trackers' && <TrackersTab />}
-      {tab === 'body' && <BodyGymTab />}
+      {tab === 'body' && <HealthTab />}
       {tab === 'habits' && <HabitsTab />}
       {tab === 'notes' && <NotesLogTab />}
     </div>
@@ -79,7 +78,7 @@ function TrackersTab() {
   const [editing, setEditing] = useState<Partial<TrackerDef> | null>(null);
   const today = todayStr();
   const last14 = useMemo(() => recentDateSeries(14), []);
-  const pinnedBuiltins = s.pinnedMetrics ?? ['weight', 'calories', 'protein'];
+  const pinnedBuiltins = s.pinnedMetrics ?? [];
 
   const toggleBuiltinPin = (type: string) => {
     const next = pinnedBuiltins.includes(type)
@@ -434,11 +433,10 @@ function TrackerEditor({
   );
 }
 
-/* ───────────── Gym, Bulking & Body Tab ───────────── */
-function BodyGymTab() {
+/* ───────────── Health Tab ───────────── */
+function HealthTab() {
   const [s] = useSettings();
   const metrics = useCol('metrics');
-  const workouts = useCol('workouts');
   const sleep = useCol('sleep');
   const today = todayStr();
 
@@ -454,20 +452,6 @@ function BodyGymTab() {
   const [bed, setBed] = useState('23:00');
   const [wake, setWake] = useState('07:00');
   const [quality, setQuality] = useState(4);
-  const [editingWorkout, setEditingWorkout] = useState<Partial<Workout> | null>(null);
-  const [selEx, setSelEx] = useState('');
-
-  const sortedWorkouts = [...workouts].sort((a, b) => b.date.localeCompare(a.date));
-  const exercises = Array.from(new Set(workouts.flatMap((w) => w.exercises.map((e) => e.name)))).sort();
-  const activeEx = selEx || exercises[0] || '';
-  const overload = sortedWorkouts
-    .filter((w) => w.exercises.some((e) => e.name === activeEx))
-    .reverse()
-    .map((w) => {
-      const ex = w.exercises.find((x) => x.name === activeEx)!;
-      const e1rm = Math.max(0, ...ex.sets.map((st) => st.weight * (1 + st.reps / 30)));
-      return { day: format(pd(w.date), 'MMM d'), e1rm: Math.round(e1rm) };
-    });
 
   const last14 = Array.from({ length: 14 }, (_, i) => {
     const d = dstr(addDays(new Date(), i - 13));
@@ -483,7 +467,7 @@ function BodyGymTab() {
 
   return (
     <div className="space-y-5">
-      {/* Quick Body & Bulking Inputs */}
+      {/* Quick Health Inputs */}
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <Card className="!p-4 space-y-2">
           <div className="text-xs text-muted uppercase tracking-wide">Weight</div>
@@ -606,175 +590,7 @@ function BodyGymTab() {
           </div>
         </Card>
       </div>
-
-      {/* Workouts */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
-            <h3 className="font-semibold">Workouts</h3>
-            <span className="text-xs text-muted">{workouts.filter((w) => w.date > dstr(addDays(new Date(), -7))).length} this week · {workouts.length} total</span>
-          </div>
-          <Button
-            variant="primary"
-            size="sm"
-            icon={<Plus size={15} />}
-            onClick={() => {
-              const last = sortedWorkouts[0];
-              setEditingWorkout({
-                date: today,
-                name: last?.name ?? 'Workout',
-                exercises: last
-                  ? last.exercises.map((e) => ({ ...e, id: uid(), sets: e.sets.map((st) => ({ ...st })) }))
-                  : [{ id: uid(), name: '', sets: [{ reps: 8, weight: 0 }] }],
-              });
-            }}
-          >
-            Log workout
-          </Button>
-        </div>
-
-        {exercises.length > 0 && overload.length > 1 && (
-          <Card>
-            <div className="flex items-center justify-between mb-2">
-              <div className="text-sm font-semibold">Progressive overload (Est. 1RM)</div>
-              <Select value={activeEx} onChange={(e) => setSelEx(e.target.value)} className="!w-44 text-xs">
-                {exercises.map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </Select>
-            </div>
-            <div className="h-44">
-              <ResponsiveContainer>
-                <LineChart data={overload}>
-                  <XAxis dataKey="day" tick={axis} axisLine={false} tickLine={false} />
-                  <YAxis tick={axis} axisLine={false} tickLine={false} width={36} />
-                  <Tooltip contentStyle={tip} />
-                  <Line dataKey="e1rm" stroke="var(--fg)" strokeWidth={2} dot={{ r: 3 }} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </Card>
-        )}
-
-        <div className="space-y-2">
-          {sortedWorkouts.slice(0, 12).map((w) => (
-            <Card key={w.id} hover onClick={() => setEditingWorkout(w)} className="!p-3.5">
-              <div className="flex items-center gap-3">
-                <Dumbbell size={17} className="text-muted shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <div className="font-medium text-sm">{w.name}</div>
-                  <div className="text-xs text-muted">
-                    {format(pd(w.date), 'EEE, MMM d')} · {w.exercises.map((e) => e.name).filter(Boolean).join(', ')}
-                  </div>
-                </div>
-                <div className="text-xs text-muted tabular-nums">
-                  {sum(w.exercises.map((e) => sum(e.sets.map((st) => st.weight * st.reps)))).toLocaleString()} vol
-                </div>
-              </div>
-            </Card>
-          ))}
-          {!sortedWorkouts.length && (
-            <Card>
-              <Empty icon="🏋️" title="No workouts logged" body="Log sets, reps, and weights. Each new workout pre-fills from your previous session." />
-            </Card>
-          )}
-        </div>
-      </div>
-
-      <WorkoutEditor w={editingWorkout} onClose={() => setEditingWorkout(null)} known={exercises} />
     </div>
-  );
-}
-
-function WorkoutEditor({ w: init, onClose, known }: { w: Partial<Workout> | null; onClose: () => void; known: string[] }) {
-  const [w, setW] = useState<Partial<Workout>>({});
-  const [key, setKey] = useState('');
-  const k = init ? init.id ?? `new-${init.date}` : '';
-  if (k !== key) {
-    setKey(k);
-    if (init) setW(init);
-  }
-  const exs = w.exercises ?? [];
-  const setEx = (i: number, p: Partial<Workout['exercises'][number]>) =>
-    setW({ ...w, exercises: exs.map((e, j) => (j === i ? { ...e, ...p } : e)) });
-
-  return (
-    <Modal
-      open={!!init}
-      onClose={onClose}
-      title={init?.id ? 'Edit workout' : 'Log workout'}
-      size="lg"
-      footer={
-        <>
-          {init?.id && (
-            <Button
-              variant="danger"
-              icon={<Trash2 size={15} />}
-              onClick={() => {
-                void remove('workouts', init.id!);
-                onClose();
-              }}
-            />
-          )}
-          <div className="flex-1" />
-          <Button
-            variant="primary"
-            onClick={async () => {
-              const clean = { ...w, exercises: exs.filter((e) => e.name.trim()) } as Workout;
-              await upsert('workouts', clean);
-              if (!init?.id) {
-                await award(25, 'Workout', 'strength');
-                toast('Workout saved', undefined, 'success');
-              }
-              onClose();
-            }}
-          >
-            Save
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <div className="grid grid-cols-3 gap-2">
-          <Input value={w.name ?? ''} onChange={(e) => setW({ ...w, name: e.target.value })} placeholder="Push day" className="col-span-3 sm:col-span-1 font-semibold" />
-          <Input type="date" value={w.date ?? ''} onChange={(e) => setW({ ...w, date: e.target.value })} />
-          <Input type="number" value={w.minutes ?? ''} onChange={(e) => setW({ ...w, minutes: Number(e.target.value) || undefined })} placeholder="Minutes" />
-        </div>
-        <datalist id="exlist-track">
-          {known.map((x) => (
-            <option key={x} value={x} />
-          ))}
-        </datalist>
-        {exs.map((e, i) => (
-          <div key={e.id} className="p-3 rounded-2xl bg-surface-2 space-y-2">
-            <div className="flex gap-2">
-              <Input list="exlist-track" value={e.name} onChange={(x) => setEx(i, { name: x.target.value })} placeholder="Exercise (e.g. Bench press)" className="font-medium" />
-              <button className="text-muted hover:text-rose-400 px-2" onClick={() => setW({ ...w, exercises: exs.filter((_, j) => j !== i) })} aria-label="Remove exercise">
-                <Trash2 size={15} />
-              </button>
-            </div>
-            {e.sets.map((st, si) => (
-              <div key={si} className="flex items-center gap-2 text-sm">
-                <span className="w-12 text-muted text-xs">Set {si + 1}</span>
-                <Input type="number" step="any" value={st.weight} onChange={(x) => setEx(i, { sets: e.sets.map((y, j) => (j === si ? { ...y, weight: Number(x.target.value) } : y)) })} className="!w-24 !py-1 text-xs" />
-                <span className="text-xs text-muted">×</span>
-                <Input type="number" value={st.reps} onChange={(x) => setEx(i, { sets: e.sets.map((y, j) => (j === si ? { ...y, reps: Number(x.target.value) } : y)) })} className="!w-20 !py-1 text-xs" />
-                <span className="text-xs text-muted">reps</span>
-                <button className="text-muted hover:text-rose-400 ml-auto" onClick={() => setEx(i, { sets: e.sets.filter((_, j) => j !== si) })} aria-label="Remove set">
-                  <Minus size={14} />
-                </button>
-              </div>
-            ))}
-            <Button size="sm" variant="ghost" icon={<Plus size={13} />} onClick={() => setEx(i, { sets: [...e.sets, { ...(e.sets[e.sets.length - 1] ?? { reps: 8, weight: 0 }) }] })}>
-              Set
-            </Button>
-          </div>
-        ))}
-        <Button size="sm" variant="soft" icon={<Plus size={13} />} onClick={() => setW({ ...w, exercises: [...exs, { id: uid(), name: '', sets: [{ reps: 8, weight: 0 }] }] })}>
-          Add exercise
-        </Button>
-      </div>
-    </Modal>
   );
 }
 
@@ -894,7 +710,7 @@ function SimpleHabitEditor({ habit, onClose, count }: { habit: Partial<Habit> | 
       }
     >
       <div className="space-y-4">
-        <Input autoFocus value={h.name ?? ''} onChange={(e) => setH({ ...h, name: e.target.value })} placeholder="e.g. Creatine 5g, Study 2h, Gym" className="font-semibold" />
+        <Input autoFocus value={h.name ?? ''} onChange={(e) => setH({ ...h, name: e.target.value })} placeholder="e.g. Read 20 pages, Study 2h, Meditate" className="font-semibold" />
         <Field label="Icon">
           <EmojiPicker emojis={HABIT_ICONS} value={h.icon ?? '🎯'} onChange={(icon) => setH({ ...h, icon })} />
         </Field>
@@ -941,7 +757,7 @@ function NotesLogTab() {
         <div className="flex items-center justify-between">
           <div>
             <div className="font-semibold text-sm">Today&apos;s log · {format(new Date(), 'MMM d')}</div>
-            <div className="text-xs text-muted">Quick reflections, gym notes, or anything on your mind.</div>
+            <div className="text-xs text-muted">Quick reflections, daily notes, or anything on your mind.</div>
           </div>
           <Link to="/journal" className="text-xs text-muted hover:text-fg">Full journal →</Link>
         </div>

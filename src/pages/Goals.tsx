@@ -140,7 +140,7 @@ export default function Goals() {
       <PageHeader
         icon={<Target size={20} />}
         title="Goals"
-        subtitle="Track anything — gym, scholarship applications, school, or life milestones — in one quiet place."
+        subtitle="Track anything — scholarship applications, school, career, or life milestones — in one quiet place."
         actions={
           <>
             <Button variant="secondary" icon={<Sparkles size={15} />} onClick={() => setTplOpen(true)}>
@@ -210,7 +210,7 @@ export default function Goals() {
           <Empty
             icon="🎯"
             title={tab === 'quarter' ? `No goals for ${qb.label}` : 'No goals here yet'}
-            body="Start with 1–3 clear goals (e.g. Gym & Bulking, Scholarship Application, School) or use a quick template."
+            body="Start with 1–3 clear goals (e.g. Scholarship Application, School, Career) or use a quick template."
             action={
               <div className="flex flex-wrap gap-2 justify-center">
                 <Button variant="secondary" icon={<Sparkles size={15} />} onClick={() => setTplOpen(true)}>
@@ -497,7 +497,6 @@ function GoalEditor({
     { value: 'manual', label: 'Manual value' },
     { value: 'tasks', label: 'Auto: Completed tasks (this goal)' },
     { value: 'focusHours', label: 'Auto: Focus hours (this goal)' },
-    { value: 'workouts', label: 'Auto: Workouts logged' },
     { value: 'metric:weight', label: 'Auto: Latest body weight' },
     { value: 'metric:calories', label: 'Auto: Avg calories (or days if unit="days")' },
     { value: 'metric:protein', label: 'Auto: Avg protein (or days if unit="days")' },
@@ -542,7 +541,7 @@ function GoalEditor({
           autoFocus={!goal?.id}
           value={g.title ?? ''}
           onChange={(e) => set({ title: e.target.value })}
-          placeholder="e.g. Gym & Lean Bulk / Scholarship Application / Ace Semester"
+          placeholder="e.g. Scholarship Application / Ace Semester / Launch Project"
           className="!text-lg font-semibold"
         />
 
@@ -631,7 +630,7 @@ function GoalEditor({
                       <div className="flex gap-2 items-center">
                         <Input
                           value={k.title}
-                          placeholder="e.g. Weight / Applications / Study hours"
+                          placeholder="e.g. Applications / Study hours / Savings"
                           onChange={(e) => set({ keyResults: krs.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })}
                         />
                         <button
@@ -798,7 +797,7 @@ function GoalEditor({
         )}
 
         {tab === 'notes' && (
-          <Field label="Goal notes & links" hint="Deadlines, workout split, scholarship essay drafts, syllabus...">
+          <Field label="Goal notes & links" hint="Deadlines, scholarship essay drafts, syllabus, links...">
             <Textarea
               rows={9}
               value={g.notes ?? ''}

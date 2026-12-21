@@ -10,7 +10,7 @@ import { cn } from '../lib/utils';
 export function Onboarding() {
   const [, update] = useSettings();
   const [name, setName] = useState('');
-  const [selected, setSelected] = useState<string[]>(['bulking', 'scholarship', 'school']);
+  const [selected, setSelected] = useState<string[]>(['scholarship', 'school']);
   const [customGoal, setCustomGoal] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -111,7 +111,7 @@ export function Onboarding() {
               className="text-sm"
             />
           </div>
-          <p className="text-xs text-faint">You can customize weights, targets, tasks, and custom trackers anytime inside Goals.</p>
+          <p className="text-xs text-faint">You can customize targets, tasks, and custom trackers anytime inside Goals.</p>
         </div>
 
         <div className="flex items-center justify-between pt-2">

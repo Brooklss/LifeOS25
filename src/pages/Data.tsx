@@ -20,7 +20,6 @@ type DatasetKey =
   | 'goals'
   | 'tasks'
   | 'metrics'
-  | 'workouts'
   | 'habits'
   | 'focus'
   | 'sleep'
@@ -75,7 +74,8 @@ export default function Data() {
   const weightDelta = rangeWeights.length >= 2 ? Math.round((rangeWeights[rangeWeights.length - 1].value - rangeWeights[0].value) * 10) / 10 : null;
   const rangeCalories = metrics.filter((m) => m.type === 'calories' && m.date >= startDateStr);
   const rangeProtein = metrics.filter((m) => m.type === 'protein' && m.date >= startDateStr);
-  const rangeWorkouts = workouts.filter((w) => w.date >= startDateStr);
+  const habitDays = days.filter((d) => d.habitsPct != null);
+  const avgHabitRate = habitDays.length ? Math.round(avg(habitDays.map((d) => d.habitsPct!)) * 100) : 0;
 
   const activeGoals = goals.filter((g) => g.status === 'active');
   const avgGoalPct = activeGoals.length
@@ -143,7 +143,7 @@ export default function Data() {
       '## Metrics Summary (Selected Range)',
       `- Tasks completed: ${sum(days.map((d) => d.tasksDone))}`,
       `- Focus hours: ${(sum(days.map((d) => d.focusMin)) / 60).toFixed(1)}h`,
-      `- Workouts logged: ${rangeWorkouts.length}`,
+      `- Habit completion rate: ${avgHabitRate}%`,
       `- Latest weight: ${latestWeight ? `${latestWeight.value} kg (${latestWeight.date})` : 'n/a'}`,
       `- Avg calories: ${rangeCalories.length ? Math.round(avg(rangeCalories.map((x) => x.value))) : 'n/a'}`,
       `- Avg protein: ${rangeProtein.length ? Math.round(avg(rangeProtein.map((x) => x.value))) + 'g' : 'n/a'}`,
@@ -186,14 +186,6 @@ export default function Data() {
           const info = metricLabel(m.type, trackers);
           return { date: m.date, metric: info.label, value: m.value, unit: info.unit, note: m.note ?? '' };
         }),
-      workouts: [...workouts]
-        .sort((a, b) => b.date.localeCompare(a.date))
-        .map((w) => ({
-          date: w.date,
-          name: w.name,
-          minutes: w.minutes ?? '',
-          exercises: w.exercises.map((e) => `${e.name} (${e.sets.length} sets)`).join('; '),
-        })),
       habits: [...habitLogs]
         .sort((a, b) => b.date.localeCompare(a.date))
         .map((l) => ({
@@ -240,7 +232,7 @@ export default function Data() {
       <PageHeader
         icon={<Database size={20} />}
         title="Data & Insights"
-        subtitle="Everything you track across goals, tasks, gym, body, and custom metrics — inspectable and exportable anytime."
+        subtitle="Everything you track across goals, tasks, habits, health, and custom metrics — inspectable and exportable anytime."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button
@@ -290,7 +282,7 @@ export default function Data() {
         <Stat label="Active goals" value={`${avgGoalPct}%`} sub={`${activeGoals.length} active`} />
         <Stat label="Tasks done" value={sum(days.map((d) => d.tasksDone))} />
         <Stat label="Deep work" value={fmtMin(sum(days.map((d) => d.focusMin)))} />
-        <Stat label="Workouts" value={rangeWorkouts.length} />
+        <Stat label="Habit rate" value={`${avgHabitRate}%`} />
         <Stat
           label="Weight"
           value={latestWeight ? `${latestWeight.value} kg` : '—'}
@@ -432,7 +424,6 @@ export default function Data() {
             { key: 'goals', label: 'Goals' },
             { key: 'tasks', label: 'Tasks' },
             { key: 'metrics', label: 'Metrics & Trackers' },
-            { key: 'workouts', label: 'Workouts' },
             { key: 'habits', label: 'Habit Logs' },
             { key: 'focus', label: 'Focus' },
             { key: 'sleep', label: 'Sleep' },

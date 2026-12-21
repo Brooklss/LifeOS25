@@ -328,7 +328,7 @@ function RoutinesTab() {
           className="card !border-dashed flex flex-col items-center justify-center gap-2 text-muted hover:text-fg min-h-[180px]"
         >
           <Plus size={20} /> New routine
-          <span className="text-xs">Morning, evening, workout, shutdown…</span>
+          <span className="text-xs">Morning, evening, study, shutdown…</span>
         </button>
       </div>
       <RoutineEditor routine={editing} onClose={() => setEditing(null)} />

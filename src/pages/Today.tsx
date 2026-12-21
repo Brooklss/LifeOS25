@@ -89,7 +89,7 @@ export default function Today() {
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   const habitsDone = activeHabits.filter((h) => isDoneOn(h, logMap(h.id, habitLogs), today)).length;
 
-  const pinnedBuiltins = BUILTIN_METRICS.filter((b) => (s.pinnedMetrics ?? ['weight', 'calories', 'protein']).includes(b.type));
+  const pinnedBuiltins = BUILTIN_METRICS.filter((b) => (s.pinnedMetrics ?? []).includes(b.type));
   const pinnedCustom = trackers.filter((t) => t.pinnedToday !== false);
   const loggedMood = moods.filter((x) => x.date === today).sort((a, b) => b.time - a.time)[0];
   const todayFocusMin = focus
@@ -199,7 +199,7 @@ export default function Today() {
           </div>
         ) : (
           <Card className="!p-4 flex items-center justify-between gap-3">
-            <span className="text-sm text-muted">No quarterly goals yet — set your Gym, School, or other goals in seconds.</span>
+            <span className="text-sm text-muted">No quarterly goals yet — add your school, scholarship, or personal goals in seconds.</span>
             <Button size="sm" variant="primary" onClick={() => nav('/goals')}>
               Add goals
             </Button>

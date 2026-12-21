@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
 import { addDays, format } from 'date-fns';
-import { HeartPulse, Plus, Minus, Trash2, Moon, Dumbbell, Droplets, Footprints, Scale, Play, Square, Wind } from 'lucide-react';
+import { HeartPulse, Plus, Minus, Moon, Droplets, Footprints, Scale, Play, Square, Wind } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, ReferenceLine, Cell } from 'recharts';
-import { useCol, upsert, remove } from '../lib/store';
+import { useCol, upsert } from '../lib/store';
 import { useSettings } from '../lib/settings';
 import { award } from '../lib/xp';
 import { sfx } from '../lib/audio';
 import { toast } from '../lib/bus';
-import { avg, cn, dstr, fmtClock, pd, sum, timeToMin, todayStr, uid, round } from '../lib/utils';
-import { Card, PageHeader, Tabs, Button, Input, Field, Modal, Empty, ProgressRing, Section, Stat, Stars, Select } from '../components/ui';
-import type { Metric, Workout } from '../lib/types';
+import { avg, cn, dstr, fmtClock, pd, sum, timeToMin, todayStr, round } from '../lib/utils';
+import { Card, PageHeader, Tabs, Button, Input, Field, ProgressRing, Section, Stat, Stars } from '../components/ui';
+import type { Metric } from '../lib/types';
 
-type Tab = 'overview' | 'sleep' | 'workouts' | 'nutrition' | 'mind';
+type Tab = 'overview' | 'sleep' | 'nutrition' | 'mind';
 const tip = { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12 };
 const axis = { fill: 'var(--muted)', fontSize: 11 };
 
@@ -24,21 +24,19 @@ export default function Health() {
   const [tab, setTab] = useState<Tab>('overview');
   return (
     <div className="space-y-5">
-      <PageHeader icon={<HeartPulse size={20} />} title="Health" subtitle="Energy is the foundation of everything. Sleep, move, fuel and recover." />
+      <PageHeader icon={<HeartPulse size={20} />} title="Health" subtitle="Sleep, hydration, nutrition, and recovery." />
       <Tabs
         value={tab}
         onChange={setTab}
         tabs={[
           { key: 'overview', label: 'Overview' },
           { key: 'sleep', label: 'Sleep' },
-          { key: 'workouts', label: 'Workouts' },
           { key: 'nutrition', label: 'Nutrition' },
           { key: 'mind', label: 'Mind' },
         ]}
       />
       {tab === 'overview' && <Overview />}
       {tab === 'sleep' && <SleepTab />}
-      {tab === 'workouts' && <WorkoutsTab />}
       {tab === 'nutrition' && <NutritionTab />}
       {tab === 'mind' && <MindTab />}
     </div>
@@ -269,179 +267,6 @@ function SleepTab() {
         </Card>
       </div>
     </div>
-  );
-}
-
-function WorkoutsTab() {
-  const workouts = useCol('workouts');
-  const [editing, setEditing] = useState<Partial<Workout> | null>(null);
-  const [ex, setEx] = useState('');
-  const sorted = [...workouts].sort((a, b) => b.date.localeCompare(a.date));
-  const exercises = Array.from(new Set(workouts.flatMap((w) => w.exercises.map((e) => e.name)))).sort();
-  const sel = ex || exercises[0] || '';
-  const overload = sorted
-    .filter((w) => w.exercises.some((e) => e.name === sel))
-    .reverse()
-    .map((w) => {
-      const e = w.exercises.find((x) => x.name === sel)!;
-      const best = Math.max(0, ...e.sets.map((s) => s.weight * (1 + s.reps / 30)));
-      return { day: format(pd(w.date), 'MMM d'), e1rm: Math.round(best), volume: sum(e.sets.map((s) => s.weight * s.reps)) };
-    });
-  const thisWeek = workouts.filter((w) => w.date > dstr(addDays(new Date(), -7))).length;
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap gap-3 items-center">
-        <Stat label="This week" value={thisWeek} sub="workouts" className="!py-3" />
-        <Stat label="Total" value={workouts.length} sub="workouts" className="!py-3" />
-        <div className="flex-1" />
-        <Button
-          variant="primary"
-          icon={<Plus size={16} />}
-          onClick={() => {
-            const last = sorted[0];
-            setEditing({ date: todayStr(), name: last?.name ?? 'Workout', exercises: last ? last.exercises.map((e) => ({ ...e, id: uid(), sets: e.sets.map((s) => ({ ...s })) })) : [{ id: uid(), name: '', sets: [{ reps: 10, weight: 0 }] }] });
-          }}
-        >
-          Log workout
-        </Button>
-      </div>
-      {exercises.length > 0 && (
-        <Card>
-          <div className="flex items-center justify-between mb-3">
-            <div className="font-semibold">Progressive overload</div>
-            <Select value={sel} onChange={(e) => setEx(e.target.value)} className="!w-48">
-              {exercises.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="h-56">
-            <ResponsiveContainer>
-              <LineChart data={overload}>
-                <XAxis dataKey="day" tick={axis} axisLine={false} tickLine={false} />
-                <YAxis tick={axis} axisLine={false} tickLine={false} width={40} />
-                <Tooltip contentStyle={tip} />
-                <Line dataKey="e1rm" name="Est. 1RM" stroke="var(--accent)" strokeWidth={2.5} dot={{ r: 3 }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-      )}
-      <div className="space-y-3">
-        {sorted.map((w) => (
-          <Card key={w.id} hover onClick={() => setEditing(w)} className="!p-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
-                <Dumbbell size={18} />
-              </div>
-              <div className="flex-1">
-                <div className="font-semibold">{w.name}</div>
-                <div className="text-xs text-muted">
-                  {format(pd(w.date), 'EEE, MMM d')} · {w.exercises.length} exercises {w.minutes ? `· ${w.minutes}m` : ''}
-                </div>
-              </div>
-              <div className="text-sm text-muted">{sum(w.exercises.map((e) => sum(e.sets.map((s) => s.weight * s.reps)))).toLocaleString()} vol</div>
-            </div>
-          </Card>
-        ))}
-        {!sorted.length && (
-          <Card>
-            <Empty icon="🏋️" title="No workouts yet" body="Log sets, reps and weight. Your next workout pre-fills from the last one, so beating it is easy." />
-          </Card>
-        )}
-      </div>
-      <WorkoutEditor w={editing} onClose={() => setEditing(null)} known={exercises} />
-    </div>
-  );
-}
-
-function WorkoutEditor({ w: init, onClose, known }: { w: Partial<Workout> | null; onClose: () => void; known: string[] }) {
-  const [w, setW] = useState<Partial<Workout>>({});
-  const [key, setKey] = useState('');
-  const k = init ? init.id ?? `new-${init.date}` : '';
-  if (k !== key) {
-    setKey(k);
-    if (init) setW(init);
-  }
-  const exs = w.exercises ?? [];
-  const setEx = (i: number, p: Partial<Workout['exercises'][number]>) => setW({ ...w, exercises: exs.map((e, j) => (j === i ? { ...e, ...p } : e)) });
-  return (
-    <Modal
-      open={!!init}
-      onClose={onClose}
-      title={init?.id ? 'Edit workout' : 'Log workout'}
-      size="lg"
-      footer={
-        <>
-          {init?.id && (
-            <Button
-              variant="danger"
-              icon={<Trash2 size={15} />}
-              onClick={() => {
-                void remove('workouts', init.id!);
-                onClose();
-              }}
-            />
-          )}
-          <div className="flex-1" />
-          <Button
-            variant="primary"
-            onClick={async () => {
-              const clean = { ...w, exercises: exs.filter((e) => e.name.trim()) } as Workout;
-              await upsert('workouts', clean);
-              if (!init?.id) {
-                await award(25, 'Workout', 'strength');
-                toast('Workout logged 💪', undefined, 'success');
-              }
-              onClose();
-            }}
-          >
-            Save
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <div className="grid grid-cols-3 gap-3">
-          <Input value={w.name ?? ''} onChange={(e) => setW({ ...w, name: e.target.value })} placeholder="Push day" className="col-span-3 sm:col-span-1 font-semibold" />
-          <Input type="date" value={w.date ?? ''} onChange={(e) => setW({ ...w, date: e.target.value })} />
-          <Input type="number" value={w.minutes ?? ''} onChange={(e) => setW({ ...w, minutes: Number(e.target.value) || undefined })} placeholder="Minutes" />
-        </div>
-        <datalist id="exlist">
-          {known.map((x) => (
-            <option key={x} value={x} />
-          ))}
-        </datalist>
-        {exs.map((e, i) => (
-          <div key={e.id} className="p-3 rounded-2xl bg-surface-2 space-y-2">
-            <div className="flex gap-2">
-              <Input list="exlist" value={e.name} onChange={(x) => setEx(i, { name: x.target.value })} placeholder="Exercise (e.g. Bench press)" className="font-medium" />
-              <button className="text-muted hover:text-rose-400 px-2" onClick={() => setW({ ...w, exercises: exs.filter((_, j) => j !== i) })} aria-label="Remove exercise">
-                <Trash2 size={15} />
-              </button>
-            </div>
-            {e.sets.map((s, si) => (
-              <div key={si} className="flex items-center gap-2 text-sm">
-                <span className="w-12 text-muted text-xs">Set {si + 1}</span>
-                <Input type="number" value={s.weight} onChange={(x) => setEx(i, { sets: e.sets.map((y, j) => (j === si ? { ...y, weight: Number(x.target.value) } : y)) })} className="!w-24 !py-1.5" />
-                <span className="text-xs text-muted">×</span>
-                <Input type="number" value={s.reps} onChange={(x) => setEx(i, { sets: e.sets.map((y, j) => (j === si ? { ...y, reps: Number(x.target.value) } : y)) })} className="!w-20 !py-1.5" />
-                <span className="text-xs text-muted">reps</span>
-                <button className="text-muted hover:text-rose-400 ml-auto" onClick={() => setEx(i, { sets: e.sets.filter((_, j) => j !== si) })} aria-label="Remove set">
-                  <Minus size={14} />
-                </button>
-              </div>
-            ))}
-            <Button size="sm" variant="ghost" icon={<Plus size={13} />} onClick={() => setEx(i, { sets: [...e.sets, { ...(e.sets[e.sets.length - 1] ?? { reps: 10, weight: 0 }) }] })}>
-              Set
-            </Button>
-          </div>
-        ))}
-        <Button size="sm" variant="soft" icon={<Plus size={13} />} onClick={() => setW({ ...w, exercises: [...exs, { id: uid(), name: '', sets: [{ reps: 10, weight: 0 }] }] })}>
-          Add exercise
-        </Button>
-      </div>
-    </Modal>
   );
 }
 

@@ -81,7 +81,7 @@ export const DEFAULT_SETTINGS: Settings = {
   yearTheme: {},
   minimalMode: true,
   showAllNav: false,
-  pinnedMetrics: ['weight', 'calories', 'protein'],
+  pinnedMetrics: [],
 };
 
 let cached: Settings = DEFAULT_SETTINGS;

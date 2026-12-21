@@ -216,7 +216,7 @@ function PeriodStats({ start, end }: { start: Date; end: Date }) {
         <Stat label="Habits" value={`${Math.round(avg(hp.map((d) => d.habitsPct!)) * 100)}%`} />
         <Stat label="Avg mood" value={mood ? mood.toFixed(1) : '–'} />
         <Stat label="Life Score" value={Math.round(avg(days.map((d) => d.score)))} />
-        <Stat label="Workouts" value={days.filter((d) => d.exercised).length} />
+        <Stat label="Active days" value={days.filter((d) => d.exercised).length} />
         <Stat label="Journaled" value={`${days.filter((d) => d.journaled).length}d`} />
         <Stat label="Books" value={booksDone} />
         {(spent > 0 || earned > 0) && (
