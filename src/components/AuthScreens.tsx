@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { Mail, KeyRound, Cloud, Loader2, Check, ExternalLink, Database, Copy } from 'lucide-react';
 import { useAuth } from '../lib/auth';
-import { saveCloudConfig, testCloudConfig } from '../lib/supabase';
+import { saveCloudConfig, testCloudConfig, clearCloudConfig, cloudUrl } from '../lib/supabase';
 import { Button, Input, Field, Tabs } from './ui';
 import { cn } from '../lib/utils';
 import schemaSql from '../../supabase/schema.sql?raw';
@@ -129,6 +129,22 @@ export function AuthScreen() {
       <p className="text-[11px] text-faint text-center mt-5 flex items-center justify-center gap-1.5">
         <Cloud size={12} /> Your data syncs securely across all your devices.
       </p>
+      {cloudUrl && !import.meta.env.VITE_SUPABASE_URL && (
+        <p className="text-[11px] text-faint text-center mt-2">
+          Project: {cloudUrl.replace(/^https?:\/\//, '')} ·{' '}
+          <button
+            type="button"
+            className="underline hover:text-fg"
+            onClick={() => {
+              if (!confirm('Disconnect this Supabase project and enter a different one?')) return;
+              clearCloudConfig();
+              location.reload();
+            }}
+          >
+            Change
+          </button>
+        </p>
+      )}
     </Shell>
   );
 }
