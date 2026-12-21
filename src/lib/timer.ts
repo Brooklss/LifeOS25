@@ -20,6 +20,7 @@ export interface TimerState {
   endsAt?: number;
   startedAt?: number;
   taskId?: string;
+  goalId?: string;
   cycle: number;
   plant: PlantKind;
 }
@@ -89,13 +90,14 @@ async function finish() {
       minutes,
       mode: s.mode,
       taskId: s.taskId,
+      goalId: s.goalId,
       completed: true,
       plant: s.plant,
     });
     await award(minutes, `Focus session (${minutes}m)`, 'focus');
-    sfx.chime();
-    confetti(0.8);
-    void notify('Focus session complete 🌳', `${minutes} minutes of deep work. Take a break!`);
+    if (getSettings().sounds) sfx.chime();
+    if (!getSettings().minimalMode) confetti(0.8);
+    void notify('Focus session complete', `${minutes} minutes of deep work.`);
     emit('focusDone', { sessionId: rec.id, minutes });
     const cycle = s.cycle + 1;
     const next: TimerMode = cycle % getSettings().pomodoro.longEvery === 0 ? 'long' : 'short';
@@ -120,15 +122,18 @@ export const timer = {
   setTask(taskId?: string) {
     set({ taskId });
   },
+  setGoal(goalId?: string) {
+    set({ goalId });
+  },
   start() {
     const now = Date.now();
     set({ running: true, endsAt: now + state.remaining, startedAt: state.startedAt ?? now });
-    sfx.tick();
+    if (getSettings().sounds) sfx.tick();
   },
   pause() {
     set({ running: false, remaining: remaining(), endsAt: undefined });
   },
-  /** Give up: the plant withers. */
+  /** Give up: record partial abandoned session if > 1m. */
   async abandon() {
     const s = state;
     const elapsed = s.total - remaining();
@@ -139,10 +144,11 @@ export const timer = {
         minutes: Math.round(elapsed / 60000),
         mode: s.mode,
         taskId: s.taskId,
+        goalId: s.goalId,
         completed: false,
         plant: s.plant,
       });
-      toast('Your plant withered 🥀', 'Sessions only count when you finish them.');
+      toast(getSettings().minimalMode ? 'Session stopped' : 'Your plant withered 🥀', getSettings().minimalMode ? undefined : 'Sessions only count when you finish them.');
     }
     set({ running: false, remaining: s.total, endsAt: undefined, startedAt: undefined, plant: randomPlant() });
   },

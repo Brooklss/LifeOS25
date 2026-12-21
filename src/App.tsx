@@ -15,12 +15,14 @@ import { PinGate } from './components/PinLock';
 import { Onboarding } from './components/Onboarding';
 
 const Today = lazy(() => import('./pages/Today'));
-const Vision = lazy(() => import('./pages/Vision'));
 const Goals = lazy(() => import('./pages/Goals'));
-const TwelveWeek = lazy(() => import('./pages/TwelveWeek'));
 const Tasks = lazy(() => import('./pages/Tasks'));
-const Calendar = lazy(() => import('./pages/Calendar'));
+const Track = lazy(() => import('./pages/Track'));
 const Focus = lazy(() => import('./pages/Focus'));
+const Data = lazy(() => import('./pages/Data'));
+const Vision = lazy(() => import('./pages/Vision'));
+const TwelveWeek = lazy(() => import('./pages/TwelveWeek'));
+const Calendar = lazy(() => import('./pages/Calendar'));
 const Habits = lazy(() => import('./pages/Habits'));
 const Journal = lazy(() => import('./pages/Journal'));
 const Reviews = lazy(() => import('./pages/Reviews'));
@@ -89,12 +91,14 @@ function Shell() {
         <Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/" element={<Today />} />
-            <Route path="/vision" element={<Vision />} />
             <Route path="/goals" element={<Goals />} />
-            <Route path="/12wy" element={<TwelveWeek />} />
             <Route path="/tasks" element={<Tasks />} />
-            <Route path="/calendar" element={<Calendar />} />
+            <Route path="/track" element={<Track />} />
             <Route path="/focus" element={<Focus />} />
+            <Route path="/data" element={<Data />} />
+            <Route path="/vision" element={<Vision />} />
+            <Route path="/12wy" element={<TwelveWeek />} />
+            <Route path="/calendar" element={<Calendar />} />
             <Route path="/habits" element={<Habits />} />
             <Route path="/journal" element={<Journal />} />
             <Route path="/reviews" element={<Reviews />} />

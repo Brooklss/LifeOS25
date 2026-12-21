@@ -47,20 +47,35 @@ export interface Project extends Base {
   template?: boolean;
 }
 
+export type KeyResultSource =
+  | 'manual'
+  | 'tasks'
+  | 'focusHours'
+  | 'workouts'
+  | 'metric:weight'
+  | 'metric:calories'
+  | 'metric:protein'
+  | `habit:${string}`
+  | `tracker:${string}`;
+
 export interface KeyResult {
   id: string;
   title: string;
+  start?: number;
   current: number;
   target: number;
   unit?: string;
+  source?: KeyResultSource;
 }
 
 export interface Goal extends Base {
   title: string;
   description?: string;
   why?: string;
+  notes?: string;
   area: string;
   horizon: '10y' | '3y' | '1y' | 'quarter' | 'month';
+  period?: string; // e.g. 2026-Q4
   parentId?: string;
   status: 'active' | 'done' | 'dropped';
   deadline?: string;
@@ -135,6 +150,7 @@ export interface FocusSession extends Base {
   minutes: number;
   mode: string;
   taskId?: string;
+  goalId?: string;
   completed: boolean;
   flow?: number;
   note?: string;
@@ -217,10 +233,28 @@ export interface SleepLog extends Base {
   quality: number; // 1..5
 }
 
+export type BuiltinMetricType = 'water' | 'steps' | 'weight' | 'calories' | 'protein';
+export type MetricType = BuiltinMetricType | (string & {});
+
 export interface Metric extends Base {
   date: string;
-  type: 'water' | 'steps' | 'weight' | 'calories' | 'protein';
+  type: MetricType;
   value: number;
+  note?: string;
+}
+
+export interface TrackerDef extends Base {
+  docType: 'tracker';
+  name: string;
+  icon?: string;
+  unit?: string;
+  kind: 'number' | 'delta' | 'check' | 'rating';
+  target?: number;
+  goalId?: string;
+  area?: string;
+  pinnedToday?: boolean;
+  archived?: boolean;
+  order?: number;
 }
 
 export interface WorkoutSet {

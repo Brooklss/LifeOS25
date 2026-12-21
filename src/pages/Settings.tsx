@@ -118,6 +118,12 @@ export default function Settings() {
         <Row label="Birthday" hint="For the Memento Mori calendar">
           <Input type="date" defaultValue={s.birthday} onBlur={(e) => set('birthday', e.target.value)} className="!w-48" />
         </Row>
+        <Row label="Minimal mode" hint="Hides XP popups, RPG levels, achievements, and confetti">
+          <Toggle checked={s.minimalMode} onChange={(v) => set('minimalMode', v)} />
+        </Row>
+        <Row label="Expand sidebar tools" hint="Always show all secondary pages in the sidebar">
+          <Toggle checked={s.showAllNav} onChange={(v) => set('showAllNav', v)} />
+        </Row>
         <Row label="Sounds">
           <Toggle checked={s.sounds} onChange={(v) => set('sounds', v)} />
         </Row>

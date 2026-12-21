@@ -77,7 +77,7 @@ export function CommandPalette() {
       ...actions.filter((a) => a.id === 'a-add' || match(a.label)),
       ...ALL_NAV.filter((n) => match(n.label) || match(n.keywords ?? '')).map((n) => ({ id: 'p' + n.to, label: n.label, hint: 'Page', icon: <n.icon size={16} />, run: close(() => nav(n.to)) })),
       ...tasks.filter((t) => match(t.title) || match(t.notes ?? '')).slice(0, 8).map((t) => ({ id: t.id, label: t.title, hint: t.status === 'done' ? 'Done task' : 'Task', icon: <ListChecks size={16} />, run: close(() => nav(`/tasks?open=${t.id}`)) })),
-      ...goals.filter((g) => match(g.title)).slice(0, 5).map((g) => ({ id: g.id, label: g.title, hint: 'Goal', icon: <Target size={16} />, run: close(() => nav('/goals')) })),
+      ...goals.filter((g) => match(g.title)).slice(0, 5).map((g) => ({ id: g.id, label: g.title, hint: 'Goal', icon: <Target size={16} />, run: close(() => nav(`/goals?open=${g.id}`)) })),
       ...notes.filter((n) => match(n.title) || match(n.content)).slice(0, 6).map((n) => ({ id: n.id, label: n.title || 'Untitled', hint: 'Note', icon: <Brain size={16} />, run: close(() => nav(`/notes?open=${n.id}`)) })),
       ...journal
         .filter((j) => match(j.content ?? '') || Object.values(j.fields ?? {}).some(match))

@@ -15,14 +15,17 @@ export const PRIORITY_COLORS: Record<Priority, string> = { 1: '#ef4444', 2: '#f5
 export function QuickAdd({ open, onClose, defaults, initialText }: { open: boolean; onClose: () => void; defaults?: Partial<Task>; initialText?: string }) {
   const [text, setText] = useState('');
   const projects = useCol('projects');
+  const goals = useCol('goals').filter((g) => g.status === 'active');
   const [projectId, setProjectId] = useState<string>('');
+  const [goalId, setGoalId] = useState<string>('');
   const parsed = useMemo(() => parseTask(text), [text]);
   useEffect(() => {
     if (open) {
       setText(initialText ?? '');
       setProjectId(defaults?.projectId ?? '');
+      setGoalId(defaults?.goalId ?? '');
     }
-  }, [open, defaults?.projectId, initialText]);
+  }, [open, defaults?.projectId, defaults?.goalId, initialText]);
 
   const save = async (keepOpen = false) => {
     if (!parsed.title) return;
@@ -37,9 +40,9 @@ export function QuickAdd({ open, onClose, defaults, initialText }: { open: boole
       estimate: parsed.estimate,
       recurrence: parsed.recurrence,
       frog: parsed.frog,
-      list: parsed.due || defaults?.due || projectId ? 'next' : (defaults?.list ?? 'inbox'),
+      list: parsed.due || defaults?.due || projectId || goalId ? 'next' : (defaults?.list ?? 'inbox'),
       projectId: projectId || undefined,
-      goalId: defaults?.goalId,
+      goalId: goalId || undefined,
       parentId: defaults?.parentId,
       order: Date.now(),
     });
@@ -101,8 +104,16 @@ export function QuickAdd({ open, onClose, defaults, initialText }: { open: boole
           )}
           {parsed.frog && <Chip>🐸 Frog</Chip>}
         </div>
-        <div className="flex items-center gap-2">
-          <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="!w-auto flex-1">
+        <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
+          <Select value={goalId} onChange={(e) => setGoalId(e.target.value)}>
+            <option value="">No goal</option>
+            {goals.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.title}
+              </option>
+            ))}
+          </Select>
+          <Select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
             <option value="">No project</option>
             {projects.filter((p) => p.status !== 'done').map((p) => (
               <option key={p.id} value={p.id}>

@@ -37,6 +37,7 @@ export default function Focus() {
   const t = useTimer();
   const [s] = useSettings();
   const tasks = useCol('tasks');
+  const goals = useCol('goals').filter((g) => g.status === 'active');
   const sessions = useCol('focusSessions');
   const [sound, setSound] = useLocal<Ambient>('lifeos.ambient', 'off');
   const [vol, setVol] = useLocal('lifeos.ambientVol', 0.5);
@@ -79,16 +80,21 @@ export default function Focus() {
   const avgFlow = completed.filter((x) => x.flow).length ? sum(completed.filter((x) => x.flow).map((x) => x.flow!)) / completed.filter((x) => x.flow).length : 0;
   const openTasks = tasks.filter((x) => x.status !== 'done' && !x.parentId);
   const task = tasks.find((x) => x.id === t.taskId);
+  const goal = goals.find((x) => x.id === (t.goalId ?? task?.goalId));
 
   return (
     <div className="space-y-6">
-      <PageHeader icon={<Timer size={20} />} title="Focus" subtitle="One task. Full attention. Grow your garden, one session at a time." />
+      <PageHeader
+        icon={<Timer size={20} />}
+        title="Focus"
+        subtitle={s.minimalMode ? 'Single-task deep work. Hours count toward your linked goal.' : 'One task. Full attention. Grow your garden, one session at a time.'}
+      />
       <div className="grid lg:grid-cols-[1.3fr_1fr] gap-6">
         <Card className="!p-6 sm:!p-8 flex flex-col items-center relative overflow-hidden">
           {t.running && t.isFocus && <div className="absolute inset-0 grad-bg opacity-[0.06] breathe" />}
           <Tabs value={t.mode} onChange={(m) => timer.setMode(m, m === 'custom' ? custom : undefined)} tabs={MODES} size="sm" className="relative mb-6" />
           <div className="relative">
-            <svg width={300} height={300} className="-rotate-90 max-w-[78vw] h-auto" viewBox="0 0 300 300">
+            <svg width={280} height={280} className="-rotate-90 max-w-[76vw] h-auto" viewBox="0 0 300 300">
               <defs>
                 <linearGradient id="fg" x1="0" y1="0" x2="1" y2="1">
                   <stop offset="0" stopColor={t.isFocus ? 'var(--accent)' : '#10b981'} />
@@ -99,9 +105,10 @@ export default function Focus() {
               <circle cx="150" cy="150" r="138" fill="none" stroke="url(#fg)" strokeWidth="10" strokeLinecap="round" strokeDasharray={2 * Math.PI * 138} strokeDashoffset={2 * Math.PI * 138 * (1 - progress)} style={{ transition: 'stroke-dashoffset 0.5s linear' }} />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              {t.isFocus ? <Plant kind={t.plant} growth={progress} size={120} /> : <div className="text-6xl mb-4">☕</div>}
-              <div className="text-5xl sm:text-6xl font-black tabular-nums tracking-tight -mt-2">{fmtClock(t.left)}</div>
+              {!s.minimalMode && (t.isFocus ? <Plant kind={t.plant} growth={progress} size={120} /> : <div className="text-6xl mb-4">☕</div>)}
+              <div className="text-5xl sm:text-6xl font-black tabular-nums tracking-tight">{fmtClock(t.left)}</div>
               <div className="text-xs text-muted mt-1 uppercase tracking-widest">{t.isFocus ? `Session ${t.cycle + 1}` : 'Break time'}</div>
+              {goal && <div className="text-xs text-muted mt-2 max-w-[180px] truncate">{goal.title}</div>}
             </div>
           </div>
           <div className="relative flex items-center gap-3 mt-6">
@@ -151,16 +158,41 @@ export default function Focus() {
               <span className="text-sm tabular-nums w-14">{custom} min</span>
             </div>
           )}
-          <div className="relative w-full max-w-md mt-6">
-            <Select value={t.taskId ?? ''} onChange={(e) => timer.setTask(e.target.value || undefined)}>
-              <option value="">🎯 What are you focusing on?</option>
-              {openTasks.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.title}
-                </option>
-              ))}
-            </Select>
-            {task && t.running && <p className="text-center text-sm mt-2 text-muted">Working on <b className="text-fg">{task.title}</b></p>}
+          <div className="relative w-full max-w-md mt-6 space-y-2">
+            <div className="grid sm:grid-cols-2 gap-2">
+              <Select
+                value={t.goalId ?? ''}
+                onChange={(e) => timer.setGoal(e.target.value || undefined)}
+              >
+                <option value="">Goal (optional)</option>
+                {goals.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.title}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                value={t.taskId ?? ''}
+                onChange={(e) => {
+                  const id = e.target.value || undefined;
+                  timer.setTask(id);
+                  const picked = openTasks.find((x) => x.id === id);
+                  if (picked?.goalId && !t.goalId) timer.setGoal(picked.goalId);
+                }}
+              >
+                <option value="">Task (optional)</option>
+                {openTasks.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.title}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            {(task || goal) && t.running && (
+              <p className="text-center text-sm mt-1 text-muted">
+                Working on <b className="text-fg">{task?.title ?? goal?.title}</b>
+              </p>
+            )}
           </div>
         </Card>
 
@@ -227,21 +259,23 @@ export default function Focus() {
         </div>
       </div>
 
-      <Card>
-        <Section title={`Your garden · last 7 days · ${garden.filter((g) => g.completed).length} grown, ${garden.filter((g) => !g.completed).length} withered`}>
-          {garden.length ? (
-            <div className="flex flex-wrap gap-1 p-3 rounded-2xl bg-gradient-to-b from-transparent to-emerald-900/20">
-              {garden.map((g) => (
-                <motion.div key={g.id} initial={{ scale: 0, y: 10 }} animate={{ scale: 1, y: 0 }} title={`${format(g.start, 'EEE HH:mm')} · ${g.minutes}m${g.flow ? ` · flow ${g.flow}/5` : ''}`}>
-                  <Plant kind={g.plant} withered={!g.completed} size={56} />
-                </motion.div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-muted">Complete a session to plant your first tree. 🌱</p>
-          )}
-        </Section>
-      </Card>
+      {!s.minimalMode && (
+        <Card>
+          <Section title={`Your garden · last 7 days · ${garden.filter((g) => g.completed).length} grown, ${garden.filter((g) => !g.completed).length} withered`}>
+            {garden.length ? (
+              <div className="flex flex-wrap gap-1 p-3 rounded-2xl bg-gradient-to-b from-transparent to-emerald-900/20">
+                {garden.map((g) => (
+                  <motion.div key={g.id} initial={{ scale: 0, y: 10 }} animate={{ scale: 1, y: 0 }} title={`${format(g.start, 'EEE HH:mm')} · ${g.minutes}m${g.flow ? ` · flow ${g.flow}/5` : ''}`}>
+                    <Plant kind={g.plant} withered={!g.completed} size={56} />
+                  </motion.div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted">Complete a session to plant your first tree. 🌱</p>
+            )}
+          </Section>
+        </Card>
+      )}
 
       <Card>
         <Section title="Deep work heatmap">

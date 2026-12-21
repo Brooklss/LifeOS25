@@ -5,6 +5,7 @@ import { on, type BusEvents } from '../lib/bus';
 import { confetti } from '../lib/confetti';
 import { sfx } from '../lib/audio';
 import { titleFor } from '../lib/xp';
+import { getSettings } from '../lib/settings';
 import { Button } from './ui';
 import { cn } from '../lib/utils';
 
@@ -25,24 +26,29 @@ export function Overlays() {
         setTimeout(() => setToasts((x) => x.filter((y) => y.id !== id)), t.action ? 6000 : 3500);
       }),
       on('xp', ({ amount, reason }) => {
+        if (getSettings().minimalMode) return;
         const id = Math.random().toString(36).slice(2);
         setFloats((x) => [...x.slice(-4), { id, amount, reason }]);
         setTimeout(() => setFloats((x) => x.filter((y) => y.id !== id)), 1900);
       }),
       on('levelUp', ({ level }) => {
+        if (getSettings().minimalMode) return;
         setTimeout(() => {
           setLevel(level);
-          sfx.levelUp();
+          if (getSettings().sounds) sfx.levelUp();
           confetti(2);
         }, 400);
       }),
       on('achievement', (a) => {
+        if (getSettings().minimalMode) return;
         setAch((x) => [...x, a]);
-        sfx.success();
+        if (getSettings().sounds) sfx.success();
         confetti(1.2);
         setTimeout(() => setAch((x) => x.filter((y) => y.key !== a.key)), 5000);
       }),
-      on('celebrate', ({ intensity }) => confetti(intensity ?? 1)),
+      on('celebrate', ({ intensity }) => {
+        if (!getSettings().minimalMode) confetti(intensity ?? 1);
+      }),
     ];
     return () => offs.forEach((f) => f());
   }, []);

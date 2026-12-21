@@ -1,539 +1,513 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
-import { addDays, format } from 'date-fns';
-import { Sunrise, Moon, Plus, Wand2, ChevronRight, Timer, Flame, ListChecks, Droplet, CalendarRange, Check, ArrowRight, Sparkles } from 'lucide-react';
-import { useCol, upsert, patch, useOne } from '../lib/store';
+import { AnimatePresence } from 'framer-motion';
+import { format } from 'date-fns';
+import { Plus, Timer, ArrowRight, Check, Sunrise, Moon } from 'lucide-react';
+import { useCol, upsert, patch } from '../lib/store';
 import { useSettings } from '../lib/settings';
-import { useXp, useNow } from '../lib/hooks';
+import { useNow } from '../lib/hooks';
+import { parseTask } from '../lib/nlp';
 import { logMap, isScheduled, isDoneOn } from '../lib/habits';
-import { buildDays } from '../lib/metrics';
-import { cycleWeek, weekScore, scoreColor, daysLeft } from '../lib/cycle';
-import { autoSchedule, evDate } from '../lib/schedule';
-import { award } from '../lib/xp';
+import { completeTask } from '../lib/actions';
+import {
+  BUILTIN_METRICS,
+  addDailyMetric,
+  latestMetric,
+  metricMap,
+  quarterBounds,
+  quarterKey,
+  setDailyMetric,
+  trackerMetricType,
+  useTrackers,
+} from '../lib/trackers';
+import { goalProgress, isGoalInQuarter, krProgress, resolveKeyResultValue, type GoalCtx } from '../lib/goals';
+import { timer } from '../lib/timer';
 import { emit, toast } from '../lib/bus';
-import { confetti } from '../lib/confetti';
-import { sfx } from '../lib/audio';
-import { dailyQuote, dstr, fmtMin, greeting, todayStr, cn } from '../lib/utils';
-import { Card, Button, ProgressRing, Modal, Input, Textarea, Empty, Section, AnimatedNumber, CheckCircle } from '../components/ui';
+import { dstr, greeting, todayStr, cn } from '../lib/utils';
+import { Card, Button, Input, ProgressBar, Empty, Modal, Textarea, CheckCircle, Select } from '../components/ui';
 import { TaskItem } from '../components/TaskItem';
 import { TaskEditor } from '../components/TaskEditor';
 import { HabitRow } from '../components/HabitRow';
-import { MoodCheckin, moodOf } from '../components/Mood';
-import { completeTask } from '../lib/actions';
-import type { Task } from '../lib/types';
-
-const METHOD_SLOTS = { mits: 3, ivylee: 6, '135': 9, frog: 1 } as const;
-const METHOD_LABEL = { mits: 'Top 3 Most Important Tasks', ivylee: 'Ivy Lee — 6 tasks in order', '135': '1-3-5 Rule', frog: 'Eat the Frog' } as const;
+import { MOODS } from '../components/Mood';
+import { addDays } from 'date-fns';
+import type { Goal, Task, TrackerDef } from '../lib/types';
 
 export default function Today() {
   const [s] = useSettings();
-  const xp = useXp();
   const now = useNow();
   const nav = useNavigate();
   const today = todayStr();
+
   const tasks = useCol('tasks');
   const projects = useCol('projects');
+  const goals = useCol('goals');
   const habits = useCol('habits');
   const habitLogs = useCol('habitLogs');
   const focus = useCol('focusSessions');
   const moods = useCol('moods');
-  const sleep = useCol('sleep');
   const metrics = useCol('metrics');
-  const journal = useCol('journal');
   const workouts = useCol('workouts');
-  const cycles = useCol('cycles');
-  const tactics = useCol('tactics');
-  const events = useCol('events');
-  const dayDoc = useOne('docs', `day_${today}`) as { intention?: string } | null | undefined;
+  const trackers = useTrackers();
+
+  const [quickText, setQuickText] = useState('');
+  const [quickGoalId, setQuickGoalId] = useState('');
   const [editing, setEditing] = useState<Task | null>(null);
-  const [planning, setPlanning] = useState(false);
   const [shutdown, setShutdown] = useState(false);
 
-  const days = useMemo(
-    () => buildDays({ tasks, habits, habitLogs, focus, moods, sleep, metrics, journal, workouts }, 7, s),
-    [tasks, habits, habitLogs, focus, moods, sleep, metrics, journal, workouts, s],
+  const curQ = quarterKey(now);
+  const qb = quarterBounds(curQ);
+
+  const goalCtx: GoalCtx = useMemo(
+    () => ({ tasks, focus, workouts, metrics, habits, habitLogs, trackers }),
+    [tasks, focus, workouts, metrics, habits, habitLogs, trackers],
   );
-  const m = days[days.length - 1];
-  const yesterdayScore = days[days.length - 2]?.score ?? 0;
 
-  const todayTasks = tasks
-    .filter((t) => !t.parentId && t.status !== 'done' && ((t.due && t.due <= today) || t.mit === today))
-    .sort((a, b) => Number(!!b.frog) - Number(!!a.frog) || a.priority - b.priority || (a.dueTime ?? '99').localeCompare(b.dueTime ?? '99'));
+  const activeGoals = useMemo(() => {
+    const qGoals = goals.filter((g) => g.status === 'active' && isGoalInQuarter(g, curQ));
+    return qGoals.length ? qGoals : goals.filter((g) => g.status === 'active').slice(0, 4);
+  }, [goals, curQ]);
+
+  const todayTasks = useMemo(
+    () =>
+      tasks
+        .filter((t) => !t.parentId && t.status !== 'done' && ((t.due && t.due <= today) || t.mit === today))
+        .sort((a, b) => Number(!!b.frog) - Number(!!a.frog) || a.priority - b.priority || (a.dueTime ?? '99').localeCompare(b.dueTime ?? '99')),
+    [tasks, today],
+  );
+  const inboxNext = useMemo(
+    () =>
+      tasks
+        .filter((t) => !t.parentId && t.status !== 'done' && !(t.due && t.due <= today) && t.mit !== today)
+        .sort((a, b) => a.priority - b.priority)
+        .slice(0, 5),
+    [tasks, today],
+  );
   const doneToday = tasks.filter((t) => t.completedAt && dstr(new Date(t.completedAt)) === today);
-  const mits = tasks.filter((t) => t.mit === today).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  const frog = tasks.find((t) => t.frog && t.status !== 'done' && (!t.due || t.due <= today));
 
-  const activeHabits = habits.filter((h) => h.kind === 'build' && !h.archived && (h.frequency === 'weekly' || isScheduled(h, now))).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const activeHabits = habits
+    .filter((h) => h.kind === 'build' && !h.archived && (h.frequency === 'weekly' || isScheduled(h, now)))
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   const habitsDone = activeHabits.filter((h) => isDoneOn(h, logMap(h.id, habitLogs), today)).length;
-  const focusMin = m?.focusMin ?? 0;
-  const waterGoal = s.waterGoal;
-  const water = m?.water ?? 0;
 
-  const cycle = cycles.find((c) => c.status === 'active');
-  const week = cycle ? cycleWeek(cycle) : 0;
-  const cycleTactics = cycle ? tactics.filter((t) => t.cycleId === cycle.id) : [];
-  const wScore = cycle ? weekScore(cycleTactics, week) : null;
-  const thisWeekTactics = cycleTactics.filter((t) => t.weeks.includes(week));
-
-  const todayEvents = events.filter((e) => evDate(e) === today).sort((a, b) => a.start.localeCompare(b.start));
+  const pinnedBuiltins = BUILTIN_METRICS.filter((b) => (s.pinnedMetrics ?? ['weight', 'calories', 'protein']).includes(b.type));
+  const pinnedCustom = trackers.filter((t) => t.pinnedToday !== false);
   const loggedMood = moods.filter((x) => x.date === today).sort((a, b) => b.time - a.time)[0];
-  const [quote, author] = dailyQuote();
-  const hour = now.getHours();
-  const yearTheme = s.yearTheme?.[String(now.getFullYear())];
+  const todayFocusMin = focus
+    .filter((f) => f.completed && dstr(new Date(f.start)) === today)
+    .reduce((acc, f) => acc + f.minutes, 0);
 
-  const addWater = async (d: number) => {
-    await upsert('metrics', { id: `water_${today}`, type: 'water', date: today, value: Math.max(0, water + d) });
-    if (d > 0) {
-      sfx.pop();
-      if (water + d === waterGoal) {
-        confetti(0.7);
-        await award(10, 'Hydration goal', 'strength');
-      }
-    }
+  const addQuick = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseTask(quickText);
+    if (!parsed.title) return;
+    await upsert('tasks', {
+      title: parsed.title,
+      status: 'todo',
+      priority: parsed.priority,
+      due: parsed.due ?? today,
+      dueTime: parsed.dueTime,
+      tags: parsed.tags,
+      context: parsed.context,
+      estimate: parsed.estimate,
+      recurrence: parsed.recurrence,
+      frog: parsed.frog,
+      goalId: quickGoalId || undefined,
+      list: 'next',
+      order: Date.now(),
+    });
+    setQuickText('');
   };
 
   return (
     <div className="space-y-6">
-      {/* Hero */}
-      <div className="grid lg:grid-cols-[1fr_auto] gap-4">
-        <Card className="relative overflow-hidden !p-6">
-          <div className="relative">
-            <div className="text-sm text-muted">{format(now, 'EEEE, MMMM d')}</div>
-            <h1 className="text-3xl sm:text-4xl font-black tracking-tight mt-1">
-              {greeting(now)}, <span className="grad-text">{s.name || 'friend'}</span>
-            </h1>
-            {dayDoc?.intention ? (
-              <p className="mt-2 text-sm">
-                <span className="text-muted">Today&apos;s intention:</span> <span className="font-medium">{dayDoc.intention}</span>
-              </p>
-            ) : (
-              <p className="mt-2 text-sm text-muted italic">
-                “{quote}” — {author}
-              </p>
-            )}
-            <div className="flex flex-wrap gap-2 mt-4">
-              {hour < 15 ? (
-                <Button variant="primary" icon={<Sunrise size={16} />} onClick={() => setPlanning(true)}>
-                  Plan my day
-                </Button>
-              ) : (
-                <Button variant="primary" icon={<Moon size={16} />} onClick={() => setShutdown(true)}>
-                  Shutdown ritual
-                </Button>
-              )}
-              <Button icon={<Plus size={16} />} onClick={() => emit('openQuickAdd', {})}>
-                Add task
-              </Button>
-              <Button icon={<Timer size={16} />} onClick={() => nav('/focus')}>
-                Focus
-              </Button>
-              {yearTheme && <span className="self-center text-xs px-3 py-1.5 rounded-xl bg-accent/15 text-accent font-semibold">✦ Year of {yearTheme}</span>}
-            </div>
-          </div>
-        </Card>
-        <Card className="flex items-center gap-5 !p-6">
-          <ProgressRing value={(m?.score ?? 0) / 100} size={120} stroke={11}>
-            <div>
-              <div className="text-3xl font-black tabular-nums">
-                <AnimatedNumber value={m?.score ?? 0} />
-              </div>
-              <div className="text-[10px] uppercase tracking-widest text-muted">Life score</div>
-            </div>
-          </ProgressRing>
-          <div className="space-y-2 text-sm">
-            <div>
-              <div className="text-muted text-xs">vs yesterday</div>
-              <div className={cn('font-bold', (m?.score ?? 0) >= yesterdayScore ? 'text-win' : 'text-danger')}>
-                {(m?.score ?? 0) >= yesterdayScore ? '▲' : '▼'} {Math.abs((m?.score ?? 0) - yesterdayScore)}
-              </div>
-            </div>
-            <div>
-              <div className="text-muted text-xs">XP today</div>
-              <div className="font-bold text-xp">+{xp.today}</div>
-            </div>
-            <div className="flex gap-0.5 items-end h-8">
-              {days.map((d) => (
-                <motion.div key={d.date} title={`${d.date}: ${d.score}`} className="w-2.5 rounded-sm grad-bg" initial={{ height: 0 }} animate={{ height: `${Math.max(8, d.score)}%` }} />
-              ))}
-            </div>
-          </div>
-        </Card>
+      {/* Calm Header */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div className="text-xs uppercase tracking-widest text-muted">{format(now, 'EEEE, MMMM d')}</div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight mt-0.5">
+            {greeting(now)}
+            {s.name ? `, ${s.name}` : ''}
+          </h1>
+        </div>
+        <div className="flex items-center gap-2">
+          {todayFocusMin > 0 && <span className="text-xs text-muted px-2.5 py-1.5 rounded-xl bg-surface border border-line tabular-nums">{todayFocusMin}m focused</span>}
+          <Button size="sm" icon={<Timer size={14} />} onClick={() => nav('/focus')}>
+            Focus
+          </Button>
+          {now.getHours() >= 16 && (
+            <Button size="sm" variant="ghost" icon={<Moon size={14} />} onClick={() => setShutdown(true)}>
+              Wrap up
+            </Button>
+          )}
+        </div>
       </div>
 
-      {/* Rings */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {[
-          { label: 'Tasks', icon: <ListChecks size={14} />, v: doneToday.length / Math.max(1, doneToday.length + todayTasks.length), text: `${doneToday.length}/${doneToday.length + todayTasks.length}`, to: '/tasks' },
-          { label: 'Habits', icon: <Flame size={14} />, v: habitsDone / Math.max(1, activeHabits.length), text: `${habitsDone}/${activeHabits.length}`, to: '/habits' },
-          { label: 'Focus', icon: <Timer size={14} />, v: focusMin / s.focusGoal, text: fmtMin(focusMin), to: '/focus' },
-        ].map((r) => (
-          <Card key={r.label} hover onClick={() => nav(r.to)} className="!p-4 flex items-center gap-3">
-            <ProgressRing value={r.v} size={54} stroke={6}>
-              <span className="text-muted">{r.icon}</span>
-            </ProgressRing>
-            <div>
-              <div className="text-xs text-muted">{r.label}</div>
-              <div className="text-lg font-bold tabular-nums">{r.text}</div>
-            </div>
-          </Card>
-        ))}
-        <Card className="!p-4 flex items-center gap-3">
-          <ProgressRing value={water / waterGoal} size={54} stroke={6}>
-            <Droplet size={14} className="text-muted" />
-          </ProgressRing>
-          <div className="flex-1">
-            <div className="text-xs text-muted">Water</div>
-            <div className="text-lg font-bold tabular-nums">
-              {water}/{waterGoal}
-            </div>
-          </div>
-          <div className="flex flex-col gap-1">
-            <button className="w-7 h-7 rounded-lg bg-surface-3 text-fg font-bold active:scale-90" onClick={() => void addWater(1)} aria-label="Add a glass">
-              +
-            </button>
-            <button className="w-7 h-7 rounded-lg bg-surface-3 text-muted font-bold active:scale-90" onClick={() => void addWater(-1)} aria-label="Remove a glass">
-              −
-            </button>
-          </div>
-        </Card>
-      </div>
+      {/* Inline Quick Capture */}
+      <form onSubmit={(e) => void addQuick(e)} className="card !p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2">
+        <Input
+          value={quickText}
+          onChange={(e) => setQuickText(e.target.value)}
+          placeholder="Add a task for today (e.g. Review essay 4pm !1 45m)…"
+          className="!bg-transparent !border-0 focus:!shadow-none flex-1 min-w-[200px]"
+        />
+        {activeGoals.length > 0 && (
+          <Select value={quickGoalId} onChange={(e) => setQuickGoalId(e.target.value)} className="!w-auto text-xs !py-1.5">
+            <option value="">No goal</option>
+            {activeGoals.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.title}
+              </option>
+            ))}
+          </Select>
+        )}
+        <Button type="submit" variant="primary" size="sm" disabled={!quickText.trim()} icon={<Plus size={15} />}>
+          Add
+        </Button>
+      </form>
 
-      <div className="grid lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
-          {/* Daily method */}
-          <Card className="!p-5">
-            <div className="flex items-center justify-between mb-3">
-              <div>
-                <div className="text-[11px] uppercase tracking-widest text-muted font-semibold">Daily method</div>
-                <div className="font-semibold">{METHOD_LABEL[s.dailyMethod]}</div>
-              </div>
-              <Button size="sm" variant="soft" onClick={() => setPlanning(true)}>
-                {mits.length || frog ? 'Edit' : 'Choose'}
-              </Button>
-            </div>
-            {s.dailyMethod === 'frog' ? (
-              frog ? (
-                <div className="flex items-center gap-3 p-4 rounded-2xl bg-lime-500/10 border border-lime-500/30">
-                  <span className="text-4xl">🐸</span>
-                  <div className="flex-1">
-                    <div className="font-semibold">{frog.title}</div>
-                    <div className="text-xs text-muted">Eat it first. Everything after is easier.</div>
+      {/* Quarterly Goals Strip */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">{qb.label} Goals</h2>
+          <Link to="/goals" className="text-xs text-muted hover:text-fg flex items-center gap-1">
+            Manage <ArrowRight size={12} />
+          </Link>
+        </div>
+        {activeGoals.length ? (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {activeGoals.slice(0, 6).map((g) => {
+              const p = goalProgress(g, goals, goalCtx);
+              const firstKr = g.keyResults?.[0];
+              const firstVal = firstKr ? resolveKeyResultValue(firstKr, g, goalCtx) : null;
+              const openCount = tasks.filter((t) => t.goalId === g.id && !t.parentId && t.status !== 'done').length;
+              return (
+                <Card key={g.id} hover onClick={() => nav(`/goals?open=${g.id}`)} className="!p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-sm truncate">{g.title}</span>
+                    <span className="text-xs font-bold tabular-nums text-muted">{Math.round(p * 100)}%</span>
                   </div>
-                  <CheckCircle checked={false} size={34} color="#84cc16" onClick={() => void completeTask(frog)} />
-                </div>
-              ) : (
-                <Empty icon="🐸" title="No frog picked" body="What's the one hard task that would make today a win?" />
-              )
-            ) : mits.length ? (
-              <div className="space-y-1.5">
-                {mits.map((t, i) => (
-                  <div key={t.id} className="flex items-center gap-3">
-                    <span className="w-6 text-center text-xs font-bold text-muted">
-                      {s.dailyMethod === '135' ? (i === 0 ? 'XL' : i < 4 ? 'M' : 'S') : i + 1}
+                  <ProgressBar value={p} height={5} />
+                  <div className="flex items-center justify-between text-[11px] text-muted">
+                    <span className="truncate">
+                      {firstKr ? `${firstKr.title}: ${firstVal}/${firstKr.target} ${firstKr.unit ?? ''}` : `${Math.round(p * 100)}% complete`}
                     </span>
-                    <div className="flex-1">
-                      <TaskItem task={t} compact onOpen={setEditing} />
-                    </div>
+                    <span className="shrink-0 ml-2">{openCount} left</span>
                   </div>
-                ))}
-              </div>
-            ) : (
-              <Empty icon="🎯" title="No priorities yet" body="Pick what truly matters today. Everything else is a bonus." action={<Button variant="primary" onClick={() => setPlanning(true)}>Plan my day</Button>} />
+                </Card>
+              );
+            })}
+          </div>
+        ) : (
+          <Card className="!p-4 flex items-center justify-between gap-3">
+            <span className="text-sm text-muted">No quarterly goals yet — set your Gym, School, or other goals in seconds.</span>
+            <Button size="sm" variant="primary" onClick={() => nav('/goals')}>
+              Add goals
+            </Button>
+          </Card>
+        )}
+      </section>
+
+      {/* Main 2-column Execution Grid */}
+      <div className="grid lg:grid-cols-[1.5fr_1fr] gap-6">
+        {/* Left: Tasks */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">Today&apos;s tasks · {todayTasks.length}</h2>
+            <Link to="/tasks" className="text-xs text-muted hover:text-fg flex items-center gap-1">
+              All tasks <ArrowRight size={12} />
+            </Link>
+          </div>
+          <Card className="!p-2">
+            <AnimatePresence initial={false}>
+              {todayTasks.map((t) => (
+                <TaskItem
+                  key={t.id}
+                  task={t}
+                  project={projects.find((p) => p.id === t.projectId)}
+                  onOpen={setEditing}
+                  subCount={tasks.filter((x) => x.parentId === t.id && x.status !== 'done').length}
+                />
+              ))}
+            </AnimatePresence>
+            {!todayTasks.length && (
+              <Empty
+                icon={<Sunrise size={26} className="mx-auto text-muted" />}
+                title="Nothing due today"
+                body={doneToday.length ? `${doneToday.length} completed today.` : 'Add something above or pick from your goal tasks.'}
+                action={
+                  <Button size="sm" onClick={() => emit('openQuickAdd', {})}>
+                    Add task
+                  </Button>
+                }
+              />
+            )}
+            {doneToday.length > 0 && (
+              <details className="px-3 py-2 border-t border-line/60 mt-1">
+                <summary className="text-xs text-muted cursor-pointer">Completed today ({doneToday.length})</summary>
+                <div className="mt-1">
+                  {doneToday.map((t) => (
+                    <TaskItem key={t.id} task={{ ...t, status: t.recurrence ? 'done' : t.status }} compact onOpen={setEditing} />
+                  ))}
+                </div>
+              </details>
             )}
           </Card>
 
-          {/* Tasks */}
-          <Section
-            title={`Today · ${todayTasks.length} left`}
-            action={
-              <Button size="sm" variant="ghost" icon={<Wand2 size={14} />} onClick={async () => toast(`Scheduled ${await autoSchedule()} tasks`, 'Check your calendar', 'success')}>
-                Auto-schedule
-              </Button>
-            }
-          >
-            <Card className="!p-2">
-              <AnimatePresence initial={false}>
-                {todayTasks.map((t) => (
-                  <TaskItem key={t.id} task={t} project={projects.find((p) => p.id === t.projectId)} onOpen={setEditing} subCount={tasks.filter((x) => x.parentId === t.id && x.status !== 'done').length} />
+          {!todayTasks.length && inboxNext.length > 0 && (
+            <div className="space-y-2">
+              <div className="text-xs font-semibold uppercase tracking-widest text-muted">Up next (unscheduled)</div>
+              <Card className="!p-2">
+                {inboxNext.map((t) => (
+                  <TaskItem key={t.id} task={t} onOpen={setEditing} compact />
                 ))}
-              </AnimatePresence>
-              {!todayTasks.length && <Empty icon="🏝️" title="All clear for today" body={doneToday.length ? `You crushed ${doneToday.length} tasks. Enjoy it.` : 'Add something or enjoy the calm.'} />}
-              {doneToday.length > 0 && (
-                <details className="px-3 py-2">
-                  <summary className="text-xs text-muted cursor-pointer">Completed today ({doneToday.length})</summary>
-                  <div className="mt-1">
-                    {doneToday.map((t) => (
-                      <TaskItem key={t.id} task={{ ...t, status: t.recurrence ? 'done' : t.status }} compact onOpen={setEditing} />
-                    ))}
-                  </div>
-                </details>
+              </Card>
+            </div>
+          )}
+        </div>
+
+        {/* Right: Quick Daily Log + Habits */}
+        <div className="space-y-5">
+          {/* Quick Daily Trackers */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">Daily log</h2>
+              <Link to="/track" className="text-xs text-muted hover:text-fg flex items-center gap-1">
+                All trackers <ArrowRight size={12} />
+              </Link>
+            </div>
+            <Card className="!p-3 space-y-2.5">
+              {pinnedBuiltins.map((b) => (
+                <BuiltinQuickRow
+                  key={b.type}
+                  meta={b}
+                  today={today}
+                  goalVal={b.goalOf(s)}
+                  map={metricMap(metrics, b.type)}
+                  latest={latestMetric(metrics, b.type)}
+                />
+              ))}
+              {pinnedCustom.map((tr) => (
+                <CustomQuickRow key={tr.id} tracker={tr} today={today} map={metricMap(metrics, trackerMetricType(tr.id))} />
+              ))}
+              {!pinnedBuiltins.length && !pinnedCustom.length && (
+                <div className="text-xs text-muted py-2 text-center">
+                  No metrics pinned. <Link to="/track" className="underline">Configure trackers</Link>
+                </div>
               )}
             </Card>
-          </Section>
+          </section>
 
           {/* Habits */}
-          <Section
-            title={`Habits · ${habitsDone}/${activeHabits.length}`}
-            action={
-              <Link to="/habits" className="text-xs text-accent flex items-center">
-                All habits <ChevronRight size={14} />
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">
+                Habits · {habitsDone}/{activeHabits.length}
+              </h2>
+              <Link to="/track" className="text-xs text-muted hover:text-fg flex items-center gap-1">
+                Manage <ArrowRight size={12} />
               </Link>
-            }
-          >
+            </div>
             {activeHabits.length ? (
-              <div className="grid sm:grid-cols-2 gap-2">
+              <div className="space-y-1.5">
                 {activeHabits.map((h) => (
                   <HabitRow key={h.id} habit={h} logs={logMap(h.id, habitLogs)} />
                 ))}
               </div>
             ) : (
-              <Card>
-                <Empty icon="🌱" title="No habits yet" action={<Button variant="primary" onClick={() => nav('/habits')}>Create a habit</Button>} />
+              <Card className="!p-4 text-center text-xs text-muted">
+                No habits yet. <Link to="/track" className="underline text-fg">Add one</Link>
               </Card>
             )}
-          </Section>
-        </div>
+          </section>
 
-        <div className="space-y-6">
-          {/* 12WY */}
-          <Card hover onClick={() => nav('/12wy')}>
-            <div className="flex items-center gap-2 text-[11px] uppercase tracking-widest text-muted font-semibold">
-              <CalendarRange size={13} /> 12 Week Year
-            </div>
-            {cycle ? (
-              <div className="flex items-center gap-4 mt-3">
-                <ProgressRing value={wScore ?? 0} size={78} stroke={8} color={scoreColor(wScore)}>
-                  <div className="text-lg font-black tabular-nums" style={{ color: scoreColor(wScore) }}>
-                    {wScore == null ? '–' : `${Math.round(wScore * 100)}%`}
-                  </div>
-                </ProgressRing>
-                <div>
-                  <div className="font-semibold">
-                    Week {Math.min(week, 13)} of 12 {week === 13 && '· Week 13 🎉'}
-                  </div>
-                  <div className="text-xs text-muted">{daysLeft(cycle)} days left · target 85%</div>
-                  <div className="text-xs text-muted mt-1">
-                    {thisWeekTactics.filter((t) => t.doneWeeks.includes(week)).length}/{thisWeekTactics.length} tactics done
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="mt-2 text-sm text-muted">
-                Start a 12-week cycle. A year&apos;s worth of urgency in 12 weeks. <ArrowRight size={13} className="inline" />
-              </div>
-            )}
-            {cycle && thisWeekTactics.length > 0 && (
-              <div className="mt-3 space-y-1" onClick={(e) => e.stopPropagation()}>
-                {thisWeekTactics.slice(0, 5).map((t) => {
-                  const done = t.doneWeeks.includes(week);
-                  return (
-                    <div key={t.id} className="flex items-center gap-2 text-sm">
-                      <CheckCircle
-                        size={18}
-                        checked={done}
-                        onClick={async () => {
-                          await patch('tactics', t.id, { doneWeeks: done ? t.doneWeeks.filter((w) => w !== week) : [...t.doneWeeks, week] });
-                          if (!done) {
-                            sfx.pop();
-                            await award(15, `Tactic: ${t.title}`, 'discipline');
-                          } else await award(-15, 'Undo tactic', 'discipline');
-                        }}
-                      />
-                      <span className={cn('truncate', done && 'line-through text-muted')}>{t.title}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </Card>
-
-          {/* Mood */}
-          <Card>
-            <div className="text-[11px] uppercase tracking-widest text-muted font-semibold mb-3">How are you feeling?</div>
-            {loggedMood && (
-              <div className="flex items-center gap-2 mb-3 text-sm">
-                <span className="text-2xl">{moodOf(loggedMood.mood).emoji}</span>
-                <span className="text-muted">
-                  Last check-in {format(loggedMood.time, 'h:mm a')}: <b className="text-fg">{moodOf(loggedMood.mood).label}</b>
-                </span>
-              </div>
-            )}
-            <MoodCheckin compact />
-          </Card>
-
-          {/* Schedule */}
-          <Card>
+          {/* Minimal 1-line Mood Check-in */}
+          <Card className="!p-3.5">
             <div className="flex items-center justify-between mb-2">
-              <div className="text-[11px] uppercase tracking-widest text-muted font-semibold">Schedule</div>
-              <Link to="/calendar" className="text-xs text-accent">
-                Calendar
-              </Link>
+              <span className="text-xs font-semibold uppercase tracking-widest text-muted">Check-in</span>
+              {loggedMood && <span className="text-xs text-muted">{MOODS.find((m) => m.v === loggedMood.mood)?.label}</span>}
             </div>
-            {todayEvents.length ? (
-              <div className="relative pl-4 space-y-2 before:absolute before:left-1 before:top-2 before:bottom-2 before:w-px before:bg-line">
-                {todayEvents.map((e) => {
-                  const nowS = format(now, "yyyy-MM-dd'T'HH:mm");
-                  const live = e.start <= nowS && e.end > nowS;
-                  return (
-                    <div key={e.id} className="relative">
-                      <span className={cn('absolute -left-[15px] top-1.5 w-2.5 h-2.5 rounded-full border-2 border-surface', live ? 'bg-emerald-400 animate-pulse' : 'bg-accent')} />
-                      <div className="text-[11px] text-muted tabular-nums">
-                        {e.start.slice(11)} – {e.end.slice(11)}
-                      </div>
-                      <div className={cn('text-sm font-medium', live && 'text-emerald-400')}>{e.title}</div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="text-sm text-muted">Nothing scheduled. Try auto-schedule to time-block your tasks.</div>
-            )}
+            <div className="flex gap-1.5">
+              {MOODS.map((m) => {
+                const active = loggedMood?.mood === m.v;
+                return (
+                  <button
+                    key={m.v}
+                    onClick={async () => {
+                      await upsert('moods', {
+                        date: today,
+                        time: Date.now(),
+                        mood: m.v,
+                        energy: loggedMood?.energy ?? m.v,
+                        emotions: [],
+                        activities: [],
+                      });
+                      toast('Logged', m.label, 'success');
+                    }}
+                    title={m.label}
+                    className={cn(
+                      'flex-1 py-1.5 rounded-xl text-lg border transition',
+                      active ? 'border-fg bg-surface-3' : 'border-line bg-surface-2 hover:bg-surface-3',
+                    )}
+                  >
+                    {m.emoji}
+                  </button>
+                );
+              })}
+            </div>
           </Card>
         </div>
       </div>
 
-      <PlanDay open={planning} onClose={() => setPlanning(false)} />
       <Shutdown open={shutdown} onClose={() => setShutdown(false)} />
       <TaskEditor task={editing} onClose={() => setEditing(null)} />
     </div>
   );
 }
 
-function PlanDay({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [s] = useSettings();
-  const today = todayStr();
-  const tasks = useCol('tasks');
-  const [step, setStep] = useState(0);
-  const [intention, setIntention] = useState('');
-  const overdue = tasks.filter((t) => t.status !== 'done' && !t.parentId && t.due && t.due < today);
-  const pool = tasks.filter((t) => t.status !== 'done' && !t.parentId && t.list !== 'someday' && t.list !== 'waiting').sort((a, b) => a.priority - b.priority || (a.due ?? '9').localeCompare(b.due ?? '9'));
-  const slots = METHOD_SLOTS[s.dailyMethod];
-  const picked = s.dailyMethod === 'frog' ? pool.filter((t) => t.frog) : pool.filter((t) => t.mit === today).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+function BuiltinQuickRow({
+  meta,
+  today,
+  goalVal,
+  map,
+  latest,
+}: {
+  meta: (typeof BUILTIN_METRICS)[number];
+  today: string;
+  goalVal?: number;
+  map: Record<string, number>;
+  latest: { date: string; value: number } | null;
+}) {
+  const [val, setVal] = useState('');
+  const todayVal = map[today];
 
-  const toggle = async (t: Task) => {
-    if (s.dailyMethod === 'frog') {
-      for (const f of pool.filter((x) => x.frog && x.id !== t.id)) await patch('tasks', f.id, { frog: false });
-      await patch('tasks', t.id, { frog: !t.frog, due: t.due ?? today });
-    } else if (t.mit === today) await patch('tasks', t.id, { mit: undefined });
-    else if (picked.length < slots) await patch('tasks', t.id, { mit: today, order: Date.now(), due: t.due ?? today });
+  const submit = async () => {
+    const n = Number(val);
+    if (Number.isNaN(n) || !val.trim()) return;
+    if (meta.kind === 'delta') await addDailyMetric(meta.type, n, today);
+    else await setDailyMetric(meta.type, n, today);
+    setVal('');
   };
 
-  const finish = async () => {
-    await upsert('docs', { id: `day_${today}`, intention } as never);
-    const n = await autoSchedule();
-    await award(10, 'Planned the day', 'discipline');
-    confetti(0.8);
-    toast('Day planned ✨', n ? `${n} tasks time-blocked on your calendar` : undefined, 'success');
-    setStep(0);
-    onClose();
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <span className="text-base">{meta.icon}</span>
+      <div className="flex-1 min-w-0">
+        <div className="font-medium text-xs">{meta.label}</div>
+        <div className="text-[11px] text-muted tabular-nums">
+          {meta.kind === 'delta'
+            ? `${todayVal ?? 0}${goalVal ? ` / ${goalVal}` : ''} ${meta.unit}`
+            : todayVal != null
+              ? `${todayVal} ${meta.unit}`
+              : latest
+                ? `Last: ${latest.value} ${meta.unit}`
+                : 'Not logged'}
+        </div>
+      </div>
+      {meta.presets?.map((p) => (
+        <button
+          key={p}
+          onClick={() => void addDailyMetric(meta.type, p, today)}
+          className="px-2 py-1 rounded-lg bg-surface-2 hover:bg-surface-3 text-[11px] font-medium tabular-nums"
+        >
+          +{p}
+        </button>
+      ))}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+        className="flex items-center gap-1"
+      >
+        <Input
+          type="number"
+          step={meta.step ?? 'any'}
+          value={val}
+          onChange={(e) => setVal(e.target.value)}
+          placeholder={meta.kind === 'delta' ? '+' : meta.unit}
+          className="!w-16 !py-1 !px-2 text-xs text-right tabular-nums"
+        />
+      </form>
+    </div>
+  );
+}
+
+function CustomQuickRow({
+  tracker,
+  today,
+  map,
+}: {
+  tracker: TrackerDef;
+  today: string;
+  map: Record<string, number>;
+}) {
+  const [val, setVal] = useState('');
+  const type = trackerMetricType(tracker.id);
+  const todayVal = map[today];
+
+  const submit = async () => {
+    const n = Number(val);
+    if (Number.isNaN(n) || !val.trim()) return;
+    if (tracker.kind === 'delta') await addDailyMetric(type, n, today);
+    else await setDailyMetric(type, n, today);
+    setVal('');
   };
 
-  const steps = [
-    {
-      title: '1 · Clear yesterday',
-      body: overdue.length ? (
-        <div className="space-y-2">
-          <p className="text-sm text-muted">These slipped. Move them to today, push to tomorrow, or drop them. No guilt, just decisions.</p>
-          {overdue.map((t) => (
-            <div key={t.id} className="flex items-center gap-2 p-2 rounded-xl bg-surface-2">
-              <span className="flex-1 text-sm truncate">{t.title}</span>
-              <Button size="sm" variant="soft" onClick={() => void patch('tasks', t.id, { due: today })}>
-                Today
-              </Button>
-              <Button size="sm" onClick={() => void patch('tasks', t.id, { due: dstr(addDays(new Date(), 1)) })}>
-                Tomorrow
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => void patch('tasks', t.id, { due: undefined, list: 'someday' })}>
-                Someday
-              </Button>
-            </div>
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <span className="text-base">{tracker.icon || '📊'}</span>
+      <div className="flex-1 min-w-0">
+        <div className="font-medium text-xs truncate">{tracker.name}</div>
+        <div className="text-[11px] text-muted tabular-nums">
+          {tracker.kind === 'check'
+            ? todayVal
+              ? 'Done today'
+              : 'Not yet'
+            : `${todayVal ?? 0}${tracker.target ? ` / ${tracker.target}` : ''} ${tracker.unit ?? ''}`}
+        </div>
+      </div>
+      {tracker.kind === 'check' ? (
+        <CheckCircle checked={!!todayVal} size={24} onClick={() => void setDailyMetric(type, todayVal ? 0 : 1, today)} />
+      ) : tracker.kind === 'rating' ? (
+        <div className="flex gap-1">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button
+              key={n}
+              onClick={() => void setDailyMetric(type, n, today)}
+              className={cn('w-6 h-6 rounded-lg text-xs font-medium', todayVal === n ? 'grad-bg' : 'bg-surface-2 text-muted')}
+            >
+              {n}
+            </button>
           ))}
         </div>
       ) : (
-        <Empty icon="✅" title="Nothing overdue" body="Clean slate. Let's pick today's priorities." />
-      ),
-    },
-    {
-      title: `2 · ${s.dailyMethod === 'frog' ? 'Pick your frog' : `Pick ${slots} priorities`}`,
-      body: (
-        <div className="space-y-1.5">
-          <p className="text-sm text-muted mb-2">
-            {s.dailyMethod === 'ivylee' && 'Pick six in order of importance. Work on #1 until it is done, then #2…'}
-            {s.dailyMethod === '135' && 'First pick = 1 big thing, next 3 = medium, last 5 = small.'}
-            {s.dailyMethod === 'mits' && 'If you only did these three things today, would you be satisfied?'}
-            {s.dailyMethod === 'frog' && 'The hardest, most important task. The one you are most likely to procrastinate on.'}
-          </p>
-          {pool.length ? (
-            pool.slice(0, 40).map((t) => {
-              const on = s.dailyMethod === 'frog' ? !!t.frog : t.mit === today;
-              const idx = picked.findIndex((p) => p.id === t.id);
-              return (
-                <button key={t.id} onClick={() => void toggle(t)} className={cn('w-full flex items-center gap-3 p-2.5 rounded-xl text-left border transition', on ? 'border-accent bg-accent/10' : 'border-line bg-surface-2/60 hover:bg-surface-2')}>
-                  <span className={cn('w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold', on ? 'grad-bg text-white' : 'bg-surface-3 text-muted')}>
-                    {on ? (s.dailyMethod === 'frog' ? '🐸' : idx + 1) : ''}
-                  </span>
-                  <span className="flex-1 text-sm">{t.title}</span>
-                  {t.due && <span className="text-[11px] text-muted">{t.due === today ? 'today' : t.due}</span>}
-                </button>
-              );
-            })
-          ) : (
-            <Empty icon="📝" title="No tasks yet" body="Add tasks first with the + button." />
+        <div className="flex items-center gap-1">
+          {tracker.kind === 'delta' && (
+            <button
+              onClick={() => void addDailyMetric(type, 1, today)}
+              className="px-2 py-1 rounded-lg bg-surface-2 hover:bg-surface-3 text-[11px] font-medium"
+            >
+              +1
+            </button>
           )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submit();
+            }}
+          >
+            <Input
+              type="number"
+              step="any"
+              value={val}
+              onChange={(e) => setVal(e.target.value)}
+              placeholder={tracker.unit || '#'}
+              className="!w-16 !py-1 !px-2 text-xs text-right tabular-nums"
+            />
+          </form>
         </div>
-      ),
-    },
-    {
-      title: '3 · Set an intention',
-      body: (
-        <div className="space-y-3">
-          <p className="text-sm text-muted">How do you want to show up today? One sentence.</p>
-          <Input autoFocus value={intention} onChange={(e) => setIntention(e.target.value)} placeholder="Calm, focused, and kind." />
-          <p className="text-xs text-faint">Finishing will auto time-block your priorities into free calendar slots between {s.workStart} and {s.workEnd}.</p>
-        </div>
-      ),
-    },
-  ];
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={
-        <span className="flex items-center gap-2">
-          <Sunrise size={18} /> Daily planning
-        </span>
-      }
-      size="lg"
-      footer={
-        <>
-          {step > 0 && (
-            <Button variant="ghost" onClick={() => setStep(step - 1)}>
-              Back
-            </Button>
-          )}
-          <div className="flex-1" />
-          {step < steps.length - 1 ? (
-            <Button variant="primary" onClick={() => setStep(step + 1)}>
-              Next
-            </Button>
-          ) : (
-            <Button variant="primary" icon={<Sparkles size={15} />} onClick={() => void finish()}>
-              Start my day
-            </Button>
-          )}
-        </>
-      }
-    >
-      <div className="flex gap-1.5 mb-4">
-        {steps.map((_, i) => (
-          <div key={i} className={cn('h-1 flex-1 rounded-full', i <= step ? 'grad-bg' : 'bg-surface-3')} />
-        ))}
-      </div>
-      <h4 className="font-semibold mb-3">{steps[step].title}</h4>
-      {steps[step].body}
-    </Modal>
+      )}
+    </div>
   );
 }
 
@@ -544,15 +518,13 @@ function Shutdown({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [wins, setWins] = useState('');
   const [tomorrowTop, setTomorrowTop] = useState('');
   const done = tasks.filter((t) => t.completedAt && dstr(new Date(t.completedAt)) === today);
-  const open_ = tasks.filter((t) => t.status !== 'done' && !t.parentId && t.due && t.due <= today);
+  const openTasks = tasks.filter((t) => t.status !== 'done' && !t.parentId && t.due && t.due <= today);
 
   const finish = async () => {
-    for (const t of open_) await patch('tasks', t.id, { due: tomorrow });
+    for (const t of openTasks) await patch('tasks', t.id, { due: tomorrow });
     if (tomorrowTop.trim()) await upsert('tasks', { title: tomorrowTop.trim(), due: tomorrow, mit: tomorrow, priority: 1, status: 'todo', list: 'next' });
     await upsert('reviews', { id: `daily_${today}`, type: 'daily', period: today, answers: { wins, tomorrow: tomorrowTop, completed: String(done.length) } });
-    await award(15, 'Shutdown ritual', 'wisdom');
-    confetti(1.2);
-    toast('Shutdown complete 🌙', 'Work is done. Be present tonight.', 'success');
+    toast('Wrapped up', `${done.length} completed today`, 'success');
     setWins('');
     setTomorrowTop('');
     onClose();
@@ -562,35 +534,26 @@ function Shutdown({ open, onClose }: { open: boolean; onClose: () => void }) {
     <Modal
       open={open}
       onClose={onClose}
-      title={
-        <span className="flex items-center gap-2">
-          <Moon size={18} className="text-indigo-400" /> Shutdown ritual
-        </span>
-      }
-      size="lg"
+      title="Daily wrap-up"
+      size="md"
       footer={
         <Button variant="primary" icon={<Check size={15} />} onClick={() => void finish()}>
-          Shutdown complete
+          Done for today
         </Button>
       }
     >
-      <div className="space-y-5">
-        <div className="text-center py-2">
-          <div className="text-5xl font-black grad-text">{done.length}</div>
-          <div className="text-sm text-muted">tasks completed today</div>
-        </div>
-        {open_.length > 0 && (
-          <div className="p-3 rounded-2xl bg-surface-2 text-sm">
-            <b>{open_.length}</b> unfinished task{open_.length > 1 && 's'} will move to tomorrow: <span className="text-muted">{open_.slice(0, 3).map((t) => t.title).join(', ')}{open_.length > 3 && '…'}</span>
-          </div>
-        )}
-        <div>
-          <div className="text-xs font-medium text-muted uppercase tracking-wide mb-1.5">Today&apos;s wins</div>
-          <Textarea value={wins} onChange={(e) => setWins(e.target.value)} placeholder="What went well? What are you proud of?" rows={3} />
+      <div className="space-y-4">
+        <div className="text-sm text-muted">
+          <b className="text-fg">{done.length}</b> tasks completed today.
+          {openTasks.length > 0 && ` ${openTasks.length} unfinished task${openTasks.length > 1 ? 's' : ''} will roll over to tomorrow.`}
         </div>
         <div>
-          <div className="text-xs font-medium text-muted uppercase tracking-wide mb-1.5">Tomorrow&apos;s #1 priority</div>
-          <Input value={tomorrowTop} onChange={(e) => setTomorrowTop(e.target.value)} placeholder="The one thing that would make tomorrow a win" />
+          <div className="text-xs font-medium text-muted uppercase tracking-wide mb-1">Notes / wins</div>
+          <Textarea value={wins} onChange={(e) => setWins(e.target.value)} placeholder="What went well today?" rows={3} />
+        </div>
+        <div>
+          <div className="text-xs font-medium text-muted uppercase tracking-wide mb-1">Tomorrow&apos;s top priority</div>
+          <Input value={tomorrowTop} onChange={(e) => setTomorrowTop(e.target.value)} placeholder="One thing to tackle first tomorrow" />
         </div>
       </div>
     </Modal>

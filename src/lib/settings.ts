@@ -50,6 +50,9 @@ export interface Settings {
   notifications: boolean;
   reviewDay: number; // 0..6
   yearTheme: Record<string, string>;
+  minimalMode: boolean;
+  showAllNav: boolean;
+  pinnedMetrics: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -68,7 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
   currency: 'USD',
   birthday: '',
   lifeExpectancy: 80,
-  sounds: true,
+  sounds: false,
   readingGoal: 24,
   onboarded: false,
   pomodoro: { focus: 25, short: 5, long: 15, longEvery: 4 },
@@ -76,6 +79,9 @@ export const DEFAULT_SETTINGS: Settings = {
   notifications: false,
   reviewDay: 0,
   yearTheme: {},
+  minimalMode: true,
+  showAllNav: false,
+  pinnedMetrics: ['weight', 'calories', 'protein'],
 };
 
 let cached: Settings = DEFAULT_SETTINGS;

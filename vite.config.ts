@@ -33,9 +33,9 @@ export default defineConfig({
         ],
         shortcuts: [
           { name: 'Today', url: base },
-          { name: 'Focus', url: `${base}focus` },
-          { name: 'Habits', url: `${base}habits` },
-          { name: 'Journal', url: `${base}journal` },
+          { name: 'Goals', url: `${base}goals` },
+          { name: 'Track', url: `${base}track` },
+          { name: 'Data', url: `${base}data` },
         ],
       },
       workbox: {
