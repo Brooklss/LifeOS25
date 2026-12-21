@@ -29,6 +29,10 @@ jobs:
         env:
           # The site is served from https://<user>.github.io/<repo>/
           BASE_PATH: /${{ github.event.repository.name }}/
+          # Shared Supabase project, built in so nobody has to paste it on each device.
+          # The anon key is public by design; row-level security keeps each user's data private.
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
       # Pages has no SPA routing: serve the app for unknown paths so deep links work.
       - run: cp dist/index.html dist/404.html
       - uses: actions/upload-pages-artifact@v3
