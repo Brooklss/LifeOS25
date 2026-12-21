@@ -18,6 +18,8 @@ interface AuthCtx {
 
 const Ctx = createContext<AuthCtx | null>(null);
 const PREVIEW_KEY = 'lifeos.preview';
+/** Where auth emails send the user back to: the app's root, including the Pages sub-path. */
+const appUrl = () => location.origin + import.meta.env.BASE_URL;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -64,19 +66,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     async signUp(email, password) {
       if (!supabase) return 'Cloud is not configured';
-      const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } });
+      const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: appUrl() } });
       if (error) return error.message;
       if (!data.session) return 'CHECK_EMAIL';
       return null;
     },
     async magicLink(email) {
       if (!supabase) return 'Cloud is not configured';
-      const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin } });
+      const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: appUrl() } });
       return error?.message ?? null;
     },
     async resetPassword(email) {
       if (!supabase) return 'Cloud is not configured';
-      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin });
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: appUrl() });
       return error?.message ?? null;
     },
     async signOut() {

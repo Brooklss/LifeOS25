@@ -13,7 +13,7 @@ function Shell({ children }: { children: ReactNode }) {
       <div className="ambient" />
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="relative w-full max-w-md">
         <div className="flex flex-col items-center mb-6">
-          <motion.img src="/icon.svg" alt="" className="w-16 h-16 rounded-2xl shadow-2xl" initial={{ rotate: -20, scale: 0.6 }} animate={{ rotate: 0, scale: 1 }} transition={{ type: 'spring' }} />
+          <motion.img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="w-16 h-16 rounded-2xl shadow-2xl" initial={{ rotate: -20, scale: 0.6 }} animate={{ rotate: 0, scale: 1 }} transition={{ type: 'spring' }} />
           <h1 className="text-3xl font-black mt-4 tracking-tight">
             Life<span className="grad-text">OS</span>
           </h1>
@@ -29,7 +29,7 @@ export function Splash() {
   return (
     <div className="min-h-screen flex items-center justify-center">
       <div className="ambient" />
-      <motion.img src="/icon.svg" alt="" className="w-14 h-14 rounded-2xl" animate={{ scale: [1, 1.08, 1] }} transition={{ repeat: Infinity, duration: 1.4 }} />
+      <motion.img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="w-14 h-14 rounded-2xl" animate={{ scale: [1, 1.08, 1] }} transition={{ repeat: Infinity, duration: 1.4 }} />
     </div>
   );
 }

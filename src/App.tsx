@@ -84,7 +84,7 @@ function Shell() {
     return <Onboarding />;
   }
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <Layout>
         <Suspense fallback={<Loading />}>
           <Routes>

@@ -78,7 +78,7 @@ function Sidebar() {
   return (
     <aside className="hidden lg:flex flex-col w-60 shrink-0 h-screen sticky top-0 border-r border-line bg-[var(--glass)] backdrop-blur-xl z-20">
       <div className="px-5 pt-5 pb-3 flex items-center gap-2.5">
-        <img src="/icon.svg" alt="" className="w-8 h-8 rounded-xl" />
+        <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="w-8 h-8 rounded-xl" />
         <div>
           <div className="font-bold tracking-tight leading-none">LifeOS</div>
           <div className="text-[10px] text-muted mt-0.5">Build the ultimate you</div>
@@ -131,7 +131,7 @@ function TopBar() {
   return (
     <header className="sticky top-0 z-30 flex items-center gap-2 px-4 sm:px-6 h-14 border-b border-line bg-[var(--glass)] backdrop-blur-xl" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
       <div className="lg:hidden flex items-center gap-2 font-semibold">
-        <img src="/icon.svg" alt="" className="w-7 h-7 rounded-lg" />
+        <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="w-7 h-7 rounded-lg" />
         <span>{current?.label ?? 'LifeOS'}</span>
       </div>
       <div className="flex-1" />
