@@ -66,7 +66,12 @@ export interface KeyResult {
   target: number;
   unit?: string;
   source?: KeyResultSource;
+  base?: number; // counted in earlier quarters, added to what this quarter counts
 }
+
+/** How a goal shows its progress. Goals made before this existed have none: see goalMethod(). */
+export type GoalMethod = 'steps' | 'number' | 'rhythm' | 'feeling';
+export type RhythmSource = 'manual' | 'focus' | `habit:${string}` | `tracker:${string}`;
 
 export interface Goal extends Base {
   title: string;
@@ -77,11 +82,46 @@ export interface Goal extends Base {
   horizon: '10y' | '3y' | '1y' | 'quarter' | 'month';
   period?: string; // e.g. 2026-Q4
   parentId?: string;
-  status: 'active' | 'done' | 'dropped';
+  status: 'active' | 'done' | 'dropped' | 'carried'; // carried = continued in a later quarter
   deadline?: string;
+  method?: GoalMethod;
   keyResults?: KeyResult[];
+  rhythm?: { perWeek: number; source?: RhythmSource };
   progress?: number; // manual 0-100 when no KRs
   color?: string;
+  carriedFrom?: string; // the goal this one continues
+  final?: { pct: number; words: string; total?: number }; // how it stood when it was carried on
+  closedAt?: number;
+}
+
+/** What was said about one goal in one week. Lives in the docs collection. */
+export interface Checkin extends Base {
+  docType: 'checkin';
+  goalId: string;
+  week: string; // Monday, yyyy-MM-dd
+  value?: number; // rhythm: times that week, feeling: 1..5
+  values?: Record<string, number>; // number goals: target id -> value
+  note?: string;
+}
+
+/** The week as a whole: the check-in itself and a few numbers about it. Lives in the docs collection. */
+export interface WeekLog extends Base {
+  docType: 'week';
+  week: string; // Monday, yyyy-MM-dd
+  done?: boolean;
+  doneAt?: number;
+  mood?: number; // 1..5
+  energy?: number; // 1..5
+  sleep?: number; // hours a night
+  note?: string;
+}
+
+/** Did a life goal come closer in a quarter? Lives in the docs collection. */
+export interface LifeMark extends Base {
+  docType: 'lifemark';
+  goalId: string;
+  quarter: string; // 2026-Q4
+  value: -1 | 0 | 1;
 }
 
 export interface Cycle extends Base {
@@ -227,10 +267,10 @@ export interface LifeWheel extends Base {
 
 export interface SleepLog extends Base {
   date: string; // wake date
-  bed: string; // HH:mm
-  wake: string;
   hours: number;
-  quality: number; // 1..5
+  bed?: string; // HH:mm, when it was logged with times
+  wake?: string;
+  quality?: number; // 1..5
 }
 
 export type BuiltinMetricType = 'water' | 'steps' | 'weight' | 'calories' | 'protein';

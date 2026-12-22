@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Search, CornerDownLeft, Plus, ListChecks, BookOpen, Brain, Target, Timer, Moon, Sun } from 'lucide-react';
-import { ALL_NAV } from '../lib/nav';
+import { ALL_NAV, CORE_NAV, SETTINGS_NAV, chosenTools } from '../lib/nav';
+import { isLifeGoal } from '../lib/goals';
 import { useCol } from '../lib/store';
 import { emit, on } from '../lib/bus';
 import { timer } from '../lib/timer';
@@ -70,22 +71,28 @@ export function CommandPalette() {
         run: close(() => void update({ theme: settings.theme === 'dark' ? 'light' : 'dark' })),
       },
     ];
-    const pages: Item[] = ALL_NAV.map((n) => ({ id: 'p' + n.to, label: n.label, hint: 'Page', icon: <n.icon size={16} />, run: close(() => nav(n.to)) }));
+    const pages: Item[] = [...CORE_NAV, ...chosenTools(settings.tools), SETTINGS_NAV].map((n) => ({ id: 'p' + n.to, label: n.label, hint: 'Page', icon: <n.icon size={16} />, run: close(() => nav(n.to)) }));
     const match = (s: string) => s.toLowerCase().includes(ql);
     if (!ql) return [...actions, ...pages];
+    // what already exists comes first, so Enter opens it. Adding a task is there when nothing fits
     const res: Item[] = [
-      ...actions.filter((a) => a.id === 'a-add' || match(a.label)),
       ...ALL_NAV.filter((n) => match(n.label) || match(n.keywords ?? '')).map((n) => ({ id: 'p' + n.to, label: n.label, hint: 'Page', icon: <n.icon size={16} />, run: close(() => nav(n.to)) })),
       ...tasks.filter((t) => match(t.title) || match(t.notes ?? '')).slice(0, 8).map((t) => ({ id: t.id, label: t.title, hint: t.status === 'done' ? 'Done task' : 'Task', icon: <ListChecks size={16} />, run: close(() => nav(`/tasks?open=${t.id}`)) })),
-      ...goals.filter((g) => match(g.title)).slice(0, 5).map((g) => ({ id: g.id, label: g.title, hint: 'Goal', icon: <Target size={16} />, run: close(() => nav(`/goals?open=${g.id}`)) })),
+      ...goals
+        .filter((g) => match(g.title) && g.status !== 'carried')
+        .sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active'))
+        .slice(0, 5)
+        .map((g) => ({ id: g.id, label: g.title, hint: isLifeGoal(g) ? 'Life goal' : 'Goal', icon: <Target size={16} />, run: close(() => nav(`${isLifeGoal(g) ? '/life' : '/'}?open=${g.id}`)) })),
       ...notes.filter((n) => match(n.title) || match(n.content)).slice(0, 6).map((n) => ({ id: n.id, label: n.title || 'Untitled', hint: 'Note', icon: <Brain size={16} />, run: close(() => nav(`/notes?open=${n.id}`)) })),
+      ...actions.filter((a) => a.id !== 'a-add' && match(a.label)),
       ...journal
         .filter((j) => match(j.content ?? '') || Object.values(j.fields ?? {}).some(match))
         .slice(0, 5)
-        .map((j) => ({ id: j.id, label: `Journal · ${j.date}`, hint: (j.content ?? Object.values(j.fields ?? {}).join(' ')).slice(0, 40), icon: <BookOpen size={16} />, run: close(() => nav(`/journal?date=${j.date}`)) })),
+        .map((j) => ({ id: j.id, label: `Journal, ${j.date}`, hint: (j.content ?? Object.values(j.fields ?? {}).join(' ')).slice(0, 40), icon: <BookOpen size={16} />, run: close(() => nav(`/journal?date=${j.date}`)) })),
+      actions[0],
     ];
     return res;
-  }, [q, tasks, notes, journal, goals, nav, settings.theme, update]);
+  }, [q, tasks, notes, journal, goals, nav, settings.theme, settings.tools, update]);
 
   useEffect(() => setSel(0), [q]);
 
@@ -111,7 +118,7 @@ export function CommandPalette() {
                   } else if (e.key === 'Enter') items[sel]?.run();
                   else if (e.key === 'Escape') setOpen(false);
                 }}
-                placeholder="Search everything or type a command…"
+                placeholder="Search everything"
                 className="flex-1 bg-transparent py-4 outline-none text-base"
               />
               <Kbd>Esc</Kbd>

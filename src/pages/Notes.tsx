@@ -65,7 +65,7 @@ export default function Notes() {
           ))}
           {tags.length > 0 && (
             <div className="pt-4">
-              <div className="text-[11px] uppercase tracking-wider text-faint px-3 mb-1">Tags</div>
+              <div className="text-sm text-faint px-3 mb-1">Tags</div>
               <div className="flex flex-wrap gap-1 px-2">
                 {tags.map((t) => (
                   <Chip key={t} active={tag === t} onClick={() => setTag(tag === t ? null : t)}>
@@ -221,7 +221,7 @@ function Editor({ note, notes, onBack, onLink, onOpen, mobile }: { note: Note; n
           <div className="mt-10 pt-5 border-t border-line grid sm:grid-cols-2 gap-6">
             {backlinks.length > 0 && (
               <div>
-                <div className="text-xs font-semibold text-muted uppercase tracking-wider mb-2 flex items-center gap-1">
+                <div className="text-sm text-muted mb-2 flex items-center gap-1">
                   <Link2 size={12} /> {backlinks.length} backlink{backlinks.length > 1 && 's'}
                 </div>
                 {backlinks.map((b) => (
@@ -233,7 +233,7 @@ function Editor({ note, notes, onBack, onLink, onOpen, mobile }: { note: Note; n
             )}
             {outgoing.length > 0 && (
               <div>
-                <div className="text-xs font-semibold text-muted uppercase tracking-wider mb-2">Links to</div>
+                <div className="text-sm text-muted mb-2">Links to</div>
                 {outgoing.map((t) => {
                   const exists = notes.some((n) => n.title.toLowerCase() === t.toLowerCase());
                   return (

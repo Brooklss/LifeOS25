@@ -3,6 +3,7 @@ import { Minus, Plus, AlertTriangle } from 'lucide-react';
 import { CheckCircle } from './ui';
 import { setHabitValue, toggleHabit } from '../lib/actions';
 import { currentStreak, missedYesterday, target, type LogMap } from '../lib/habits';
+import { getSettings } from '../lib/settings';
 import { cn, todayStr } from '../lib/utils';
 import type { Habit } from '../lib/types';
 
@@ -11,7 +12,8 @@ export function HabitRow({ habit, logs, onOpen, date = todayStr() }: { habit: Ha
   const tgt = target(habit);
   const done = v >= tgt;
   const streak = currentStreak(habit, logs);
-  const warn = date === todayStr() && missedYesterday(habit, logs);
+  const calm = getSettings().minimalMode; // streaks and nudges belong to game mode
+  const warn = !calm && date === todayStr() && missedYesterday(habit, logs);
   return (
     <motion.div
       layout
@@ -28,7 +30,7 @@ export function HabitRow({ habit, logs, onOpen, date = todayStr() }: { habit: Ha
       <div className="relative flex-1 min-w-0">
         <div className={cn('font-medium text-sm truncate', done && 'opacity-80')}>{habit.name}</div>
         <div className="flex items-center gap-2 text-[11px] text-muted">
-          {streak > 0 && (
+          {streak > 0 && !calm && (
             <span className="flex items-center gap-0.5 font-semibold" style={{ color: streak >= 3 ? 'var(--streak)' : undefined }}>
               <span className={cn(streak >= 3 && 'flame')}>🔥</span>
               {streak}

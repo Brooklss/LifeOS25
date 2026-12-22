@@ -209,7 +209,7 @@ function PeriodStats({ start, end }: { start: Date; end: Date }) {
   const topTasks = tasks.filter((t) => t.completedAt && inRange(dstr(new Date(t.completedAt)))).sort((x, y) => x.priority - y.priority).slice(0, 6);
   return (
     <div className="space-y-3 lg:sticky lg:top-20 h-max">
-      <div className="text-xs font-semibold text-muted uppercase tracking-wider">Auto-generated stats</div>
+      <div className="text-sm text-muted">Auto-generated stats</div>
       <div className="grid grid-cols-2 gap-3">
         <Stat label="Tasks done" value={sum(days.map((d) => d.tasksDone))} />
         <Stat label="Deep work" value={fmtMin(sum(days.map((d) => d.focusMin)))} />

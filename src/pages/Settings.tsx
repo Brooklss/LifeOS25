@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatDistanceToNow } from 'date-fns';
-import { Settings as Cog, Cloud, Download, Upload, LogOut, RefreshCw, Lock, Bot, Bell, Trash2 } from 'lucide-react';
+import { Settings as Cog, Cloud, Download, Upload, LogOut, RefreshCw, Lock, Bot, Trash2, CalendarCheck, LayoutGrid, SlidersHorizontal, Check } from 'lucide-react';
 import { useSettings, ACCENTS, type Settings as S } from '../lib/settings';
 import { useAuth } from '../lib/auth';
 import { useSyncStatus, syncNow } from '../lib/sync';
@@ -10,6 +10,7 @@ import { getApiKey, setApiKey, AI_MODELS } from '../lib/ai';
 import { requestNotifications } from '../lib/notify';
 import { hasPin, setPin } from '../components/PinLock';
 import { toast } from '../lib/bus';
+import { EXTRA_NAV } from '../lib/nav';
 import { cn, download, todayStr } from '../lib/utils';
 import { Card, PageHeader, Button, Input, Select, Toggle } from '../components/ui';
 
@@ -30,7 +31,7 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 function Group({ id, title, icon, children }: { id?: string; title: string; icon: ReactNode; children: ReactNode }) {
   return (
     <section id={id} className="scroll-mt-20">
-      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted mb-2 px-1">
+      <div className="flex items-center gap-2 text-sm font-semibold text-muted mb-2 px-1">
         {icon} {title}
       </div>
       <Card className="!py-1">{children}</Card>
@@ -47,13 +48,57 @@ export default function Settings() {
   const [pin, setPinInput] = useState('');
   const [pinOn, setPinOn] = useState(hasPin());
   const set = <K extends keyof S>(k: K, v: S[K]) => void update({ [k]: v } as Partial<S>);
+  /** Turning on something that notifies asks the browser first. */
+  const allowed = async (v: boolean) => {
+    if (!v || (await requestNotifications())) return true;
+    toast('Notifications are blocked', 'Allow them in your browser settings.', 'error');
+    return false;
+  };
   useEffect(() => {
     if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
   }, []);
 
   return (
-    <div className="max-w-3xl space-y-8">
-      <PageHeader icon={<Cog size={20} />} title="Settings" />
+    <div className="max-w-3xl mx-auto space-y-8">
+      <PageHeader title="Settings" />
+
+      <Group title="Menu" icon={<LayoutGrid size={14} />}>
+        <div className="py-4">
+          <p className="text-sm text-muted mb-3">Quarter, Life, Tasks, Track and Data are always in the menu. Tap any of these to add it. Search opens them all, on or off.</p>
+          <div className="flex flex-wrap gap-2">
+            {EXTRA_NAV.map((t) => {
+              const on = s.tools.includes(t.to);
+              return (
+                <button
+                  key={t.to}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => set('tools', on ? s.tools.filter((x) => x !== t.to) : [...s.tools, t.to])}
+                  className={cn('inline-flex items-center gap-2 px-3 py-2 rounded-xl border text-sm transition', on ? 'border-fg bg-surface-2 font-medium' : 'border-line text-muted hover:text-fg hover:bg-surface-2')}
+                >
+                  <t.icon size={16} aria-hidden /> {t.label}
+                  {on && <Check size={14} strokeWidth={3} aria-hidden />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </Group>
+
+      <Group title="Weekly check-in" icon={<CalendarCheck size={14} />}>
+        <Row label="Day" hint="It waits for a few days, and skipping one is fine">
+          <Select value={s.reviewDay} onChange={(e) => set('reviewDay', Number(e.target.value))} className="!w-40">
+            {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, i) => (
+              <option key={d} value={i}>
+                {d}
+              </option>
+            ))}
+          </Select>
+        </Row>
+        <Row label="Remind me" hint="One notification at 6 in the evening on that day, while LifeOS is open">
+          <Toggle checked={s.notifications && s.checkinReminder} onChange={async (v) => (await allowed(v)) && void update(v ? { checkinReminder: true, notifications: true } : { checkinReminder: false })} />
+        </Row>
+      </Group>
 
       <Group title="Account & sync" icon={<Cloud size={13} />}>
         {auth.mode === 'signedIn' ? (
@@ -115,87 +160,69 @@ export default function Settings() {
             <button key={k} title={k} onClick={() => set('accent', k)} className={cn('w-7 h-7 rounded-full border-2 transition', s.accent === k ? 'border-fg scale-110' : 'border-transparent')} style={{ background: k === 'mono' ? 'linear-gradient(135deg, var(--fg) 50%, var(--surface-3) 50%)' : a }} />
           ))}
         </Row>
-        <Row label="Birthday" hint="For the Memento Mori calendar">
-          <Input type="date" defaultValue={s.birthday} onBlur={(e) => set('birthday', e.target.value)} className="!w-48" />
-        </Row>
-        <Row label="Minimal mode" hint="Hides XP popups, RPG levels, achievements, and confetti">
-          <Toggle checked={s.minimalMode} onChange={(v) => set('minimalMode', v)} />
-        </Row>
-        <Row label="Expand sidebar tools" hint="Always show all secondary pages in the sidebar">
-          <Toggle checked={s.showAllNav} onChange={(v) => set('showAllNav', v)} />
+        <Row label="Game mode" hint="XP, levels, achievements and confetti">
+          <Toggle checked={!s.minimalMode} onChange={(v) => set('minimalMode', !v)} />
         </Row>
         <Row label="Sounds">
           <Toggle checked={s.sounds} onChange={(v) => set('sounds', v)} />
         </Row>
       </Group>
 
-      <Group title="Planning" icon={<Cog size={13} />}>
-        <Row label="Daily method">
-          <Select value={s.dailyMethod} onChange={(e) => set('dailyMethod', e.target.value as S['dailyMethod'])} className="!w-64">
-            <option value="mits">3 Most Important Tasks</option>
-            <option value="ivylee">Ivy Lee (6 tasks, in order)</option>
-            <option value="135">1-3-5 rule</option>
-            <option value="frog">Eat the Frog</option>
-          </Select>
-        </Row>
-        <Row label="Work hours">
-          <Input type="time" defaultValue={s.workStart} onBlur={(e) => set('workStart', e.target.value)} className="!w-32" />
-          <span className="text-muted">to</span>
-          <Input type="time" defaultValue={s.workEnd} onBlur={(e) => set('workEnd', e.target.value)} className="!w-32" />
-        </Row>
-        <Row label="Weekly review day">
-          <Select value={s.reviewDay} onChange={(e) => set('reviewDay', Number(e.target.value))} className="!w-40">
-            {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, i) => (
-              <option key={d} value={i}>
-                {d}
-              </option>
-            ))}
-          </Select>
-        </Row>
-        <Row label="Pomodoro (min)" hint="Focus · short · long · long every">
-          {(['focus', 'short', 'long', 'longEvery'] as const).map((k) => (
-            <Input key={k} type="number" min={1} defaultValue={s.pomodoro[k]} onBlur={(e) => set('pomodoro', { ...s.pomodoro, [k]: Number(e.target.value) || s.pomodoro[k] })} className="!w-20" />
-          ))}
-        </Row>
-      </Group>
-
-      <Group title="Daily goals" icon={<Cog size={13} />}>
-        {(
-          [
-            ['focusGoal', 'Deep work (minutes)'],
-            ['waterGoal', 'Water (glasses)'],
-            ['stepsGoal', 'Steps'],
-            ['sleepGoal', 'Sleep (hours)'],
-            ['calorieGoal', 'Calories'],
-            ['proteinGoal', 'Protein (g)'],
-            ['readingGoal', 'Books per year'],
-            ['lifeExpectancy', 'Life expectancy (years)'],
-          ] as const
-        ).map(([k, label]) => (
-          <Row key={k} label={label}>
-            <Input type="number" defaultValue={s[k]} onBlur={(e) => set(k, Number(e.target.value) || s[k])} className="!w-32" />
+      <details className="group">
+        <summary className="cursor-pointer text-sm font-semibold text-muted hover:text-fg px-1 mb-2 list-none flex items-center gap-2 [&::-webkit-details-marker]:hidden">
+          <SlidersHorizontal size={14} /> <span className="group-open:hidden">Show settings for single tools</span>
+          <span className="hidden group-open:inline">Settings for single tools</span>
+        </summary>
+        <Card className="!py-1">
+          <Row label="Daily method" hint="Today">
+            <Select value={s.dailyMethod} onChange={(e) => set('dailyMethod', e.target.value as S['dailyMethod'])} className="!w-64">
+              <option value="mits">3 Most Important Tasks</option>
+              <option value="ivylee">Ivy Lee (6 tasks, in order)</option>
+              <option value="135">1-3-5 rule</option>
+              <option value="frog">Eat the Frog</option>
+            </Select>
           </Row>
-        ))}
-        <Row label="Currency">
-          <Select value={s.currency} onChange={(e) => set('currency', e.target.value)} className="!w-32">
-            {CURRENCIES.map((c) => (
-              <option key={c}>{c}</option>
+          <Row label="Work hours" hint="Calendar">
+            <Input type="time" defaultValue={s.workStart} onBlur={(e) => set('workStart', e.target.value)} className="!w-32" />
+            <span className="text-muted">to</span>
+            <Input type="time" defaultValue={s.workEnd} onBlur={(e) => set('workEnd', e.target.value)} className="!w-32" />
+          </Row>
+          <Row label="Pomodoro (min)" hint="Focus, short break, long break, long every">
+            {(['focus', 'short', 'long', 'longEvery'] as const).map((k) => (
+              <Input key={k} type="number" min={1} defaultValue={s.pomodoro[k]} onBlur={(e) => set('pomodoro', { ...s.pomodoro, [k]: Number(e.target.value) || s.pomodoro[k] })} className="!w-20" />
             ))}
-          </Select>
-        </Row>
-      </Group>
-
-      <Group title="Notifications" icon={<Bell size={13} />}>
-        <Row label="Reminders" hint="Habit reminders and timer alerts. They fire while the app is open or installed.">
-          <Toggle
-            checked={s.notifications}
-            onChange={async (v) => {
-              if (v && !(await requestNotifications())) return toast('Notifications are blocked', 'Allow them in your browser settings.', 'error');
-              set('notifications', v);
-            }}
-          />
-        </Row>
-      </Group>
+          </Row>
+          {(
+            [
+              ['focusGoal', 'Focus a day', 'Minutes'],
+              ['waterGoal', 'Water a day', 'Glasses'],
+              ['stepsGoal', 'Steps a day', undefined],
+              ['sleepGoal', 'Sleep a night', 'Hours'],
+              ['calorieGoal', 'Calories a day', undefined],
+              ['proteinGoal', 'Protein a day', 'Grams'],
+              ['readingGoal', 'Books a year', undefined],
+              ['lifeExpectancy', 'Life expectancy', 'Years, for the life calendar in Vision'],
+            ] as const
+          ).map(([k, label, hint]) => (
+            <Row key={k} label={label} hint={hint}>
+              <Input type="number" defaultValue={s[k]} onBlur={(e) => set(k, Number(e.target.value) || s[k])} className="!w-32" />
+            </Row>
+          ))}
+          <Row label="Currency">
+            <Select value={s.currency} onChange={(e) => set('currency', e.target.value)} className="!w-32">
+              {CURRENCIES.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </Select>
+          </Row>
+          <Row label="Birthday" hint="For the life calendar in Vision">
+            <Input type="date" defaultValue={s.birthday} onBlur={(e) => set('birthday', e.target.value)} className="!w-48" />
+          </Row>
+          <Row label="Notifications" hint="For habits with a set time and for the focus timer">
+            <Toggle checked={s.notifications} onChange={async (v) => (await allowed(v)) && set('notifications', v)} />
+          </Row>
+        </Card>
+      </details>
 
       <Group id="ai" title="AI coach" icon={<Bot size={13} />}>
         <Row label="Anthropic API key" hint="Stored only on this device, never synced">

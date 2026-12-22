@@ -1,128 +1,75 @@
 import { useState } from 'react';
-import { ArrowRight, Check, Plus } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 import { useSettings } from '../lib/settings';
 import { upsert } from '../lib/store';
-import { GOAL_TEMPLATES, makeKRs } from '../lib/goals';
-import { quarterKey, quarterBounds, saveTracker } from '../lib/trackers';
-import { Button, Input } from './ui';
+import { GOAL_TEMPLATES } from '../lib/goals';
+import { createFromTemplate } from '../lib/goalActions';
+import { quarterBounds } from '../lib/trackers';
+import { planningQuarter } from '../lib/weeks';
+import { Button, Field, Input } from './ui';
 import { cn } from '../lib/utils';
 
 export function Onboarding() {
   const [, update] = useSettings();
   const [name, setName] = useState('');
-  const [selected, setSelected] = useState<string[]>(['scholarship', 'school']);
-  const [customGoal, setCustomGoal] = useState('');
+  const [selected, setSelected] = useState<string[]>([]);
+  const [own, setOwn] = useState('');
   const [busy, setBusy] = useState(false);
+  const quarter = planningQuarter();
+  const { label, endStr } = quarterBounds(quarter);
 
-  const q = quarterKey();
-  const qb = quarterBounds(q);
-
-  const toggle = (key: string) =>
-    setSelected((prev) => (prev.includes(key) ? prev.filter((x) => x !== key) : [...prev, key]));
-
-  const finish = async (skip = false) => {
+  const start = async () => {
     setBusy(true);
-    await update({
-      name: name.trim(),
-      onboarded: true,
-      minimalMode: true,
-      showAllNav: false,
-      accent: 'mono',
-    });
-
-    if (!skip) {
-      for (const key of selected) {
-        const tpl = GOAL_TEMPLATES.find((t) => t.key === key);
-        if (!tpl || !tpl.title) continue;
-        const goal = await upsert('goals', {
-          title: tpl.title,
-          why: tpl.why,
-          notes: tpl.notes,
-          area: tpl.area,
-          horizon: 'quarter',
-          period: q,
-          deadline: qb.endStr,
-          status: 'active',
-          keyResults: makeKRs(tpl.keyResults),
-        });
-        for (const taskTitle of tpl.tasks) {
-          await upsert('tasks', { title: taskTitle, status: 'todo', priority: 3, goalId: goal.id, list: 'next' });
-        }
-        if (tpl.tracker) {
-          await saveTracker({ ...tpl.tracker, goalId: goal.id, pinnedToday: true });
-        }
-      }
-      if (customGoal.trim()) {
-        await upsert('goals', {
-          title: customGoal.trim(),
-          area: 'growth',
-          horizon: 'quarter',
-          period: q,
-          deadline: qb.endStr,
-          status: 'active',
-          keyResults: [],
-        });
-      }
-    }
-    setBusy(false);
+    if (own.trim()) await upsert('goals', { title: own.trim(), area: 'growth', horizon: 'quarter', period: quarter, deadline: endStr, status: 'active', method: 'steps' });
+    for (const t of GOAL_TEMPLATES) if (selected.includes(t.key)) await createFromTemplate(t, quarter);
+    await update({ name: name.trim(), onboarded: true });
   };
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4">
-      <div className="w-full max-w-xl card !bg-surface p-6 sm:p-8 space-y-6">
+      <form
+        className="w-full max-w-lg card p-6 sm:p-8 space-y-7"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void start();
+        }}
+      >
         <div>
-          <div className="text-xs uppercase tracking-widest text-muted font-medium">LifeOS · Minimal</div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight mt-1">Start simple</h1>
-          <p className="text-sm text-muted mt-1">No bloated setup. Pick what you&apos;re working on for {qb.label} and jump straight in.</p>
+          <h1 className="text-3xl font-bold tracking-tight">Welcome to LifeOS</h1>
+          <p className="text-muted mt-2">A few goals per quarter, and one minute a week to see how they are going. Nothing to keep up with in between.</p>
         </div>
 
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-muted uppercase tracking-wide">Your name (optional)</label>
-          <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Brook" />
-        </div>
+        <Field label="Your name">
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Optional" autoComplete="given-name" />
+        </Field>
 
-        <div className="space-y-2.5">
-          <div className="text-xs font-medium text-muted uppercase tracking-wide">Starter goals for {qb.label}</div>
-          <div className="grid sm:grid-cols-3 gap-2">
-            {GOAL_TEMPLATES.filter((t) => t.key !== 'custom').map((t) => {
+        <div className="space-y-3">
+          <Field label={`One thing you want to move forward in ${label}`}>
+            <Input value={own} onChange={(e) => setOwn(e.target.value)} placeholder="Optional, you can add it later" />
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            {GOAL_TEMPLATES.map((t) => {
               const on = selected.includes(t.key);
               return (
                 <button
                   key={t.key}
                   type="button"
-                  onClick={() => toggle(t.key)}
-                  className={cn(
-                    'flex items-center gap-2.5 p-3 rounded-2xl border text-left text-sm transition',
-                    on ? 'border-fg bg-surface-3 text-fg' : 'border-line bg-surface-2 text-muted hover:text-fg',
-                  )}
+                  aria-pressed={on}
+                  onClick={() => setSelected(on ? selected.filter((x) => x !== t.key) : [...selected, t.key])}
+                  className={cn('inline-flex items-center gap-2 px-3 py-2 rounded-xl border text-sm transition', on ? 'border-fg bg-surface-2 font-medium' : 'border-line text-muted hover:text-fg hover:bg-surface-2')}
                 >
-                  <span className="text-lg">{t.emoji}</span>
-                  <span className="flex-1 font-medium leading-tight">{t.label}</span>
-                  {on && <Check size={15} className="text-win shrink-0" />}
+                  {t.emoji} {t.label}
+                  {on && <Check size={14} strokeWidth={3} aria-hidden />}
                 </button>
               );
             })}
           </div>
-          <div className="flex gap-2">
-            <Input
-              value={customGoal}
-              onChange={(e) => setCustomGoal(e.target.value)}
-              placeholder="+ Add another quarterly goal (optional)"
-              className="text-sm"
-            />
-          </div>
-          <p className="text-xs text-faint">You can customize targets, tasks, and custom trackers anytime inside Goals.</p>
         </div>
 
-        <div className="flex items-center justify-between pt-2">
-          <Button variant="ghost" disabled={busy} onClick={() => void finish(true)}>
-            Skip setup
-          </Button>
-          <Button variant="primary" disabled={busy} onClick={() => void finish(false)} icon={<Plus size={15} />}>
-            Enter LifeOS <ArrowRight size={15} />
-          </Button>
-        </div>
-      </div>
+        <Button type="submit" variant="primary" size="lg" className="w-full !text-sm" disabled={busy}>
+          Start <ArrowRight size={16} />
+        </Button>
+      </form>
     </div>
   );
 }

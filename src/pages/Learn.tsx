@@ -72,7 +72,7 @@ function BooksTab() {
             </div>
           </ProgressRing>
           <div>
-            <div className="text-xs text-muted uppercase tracking-widest">{year} reading goal</div>
+            <div className="text-sm text-muted">{year} reading goal</div>
             <div className={cn('text-sm font-semibold mt-1', !books.length ? 'text-muted' : doneThisYear >= expected ? 'text-win' : 'text-muted')}>
               {!books.length ? 'Add the book you are reading' : doneThisYear >= expected ? 'On track' : `${Math.ceil(expected - doneThisYear)} behind pace`}
             </div>
@@ -82,7 +82,7 @@ function BooksTab() {
           </div>
         </Card>
         <Card>
-          <div className="text-xs text-muted uppercase tracking-widest mb-2">Pages read</div>
+          <div className="text-sm text-muted mb-2">Pages read</div>
           <Heatmap values={pagesHeat} weeks={26} cell={11} />
         </Card>
       </div>
@@ -232,7 +232,7 @@ function BookDetail({ book, onClose, onEdit }: { book: Book | null; onClose: () 
           </Field>
         )}
         <div>
-          <div className="text-xs font-medium text-muted uppercase tracking-wide mb-2">Highlights & quotes</div>
+          <div className="text-sm text-muted mb-2">Highlights & quotes</div>
           <div className="space-y-2">
             {(book.highlights ?? []).map((h) => (
               <div key={h.id} className="flex gap-2 p-3 rounded-xl bg-surface-2 group">

@@ -123,7 +123,7 @@ export default function Today() {
       {/* Calm Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="text-xs uppercase tracking-widest text-muted">{format(now, 'EEEE, MMMM d')}</div>
+          <div className="text-sm text-muted">{format(now, 'EEEE, MMMM d')}</div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight mt-0.5">
             {greeting(now)}
             {s.name ? `, ${s.name}` : ''}
@@ -168,8 +168,8 @@ export default function Today() {
       {/* Quarterly Goals Strip */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">{qb.label} Goals</h2>
-          <Link to="/goals" className="text-xs text-muted hover:text-fg flex items-center gap-1">
+          <h2 className="text-sm text-muted">{qb.label} goals</h2>
+          <Link to="/" className="text-xs text-muted hover:text-fg flex items-center gap-1">
             Manage <ArrowRight size={12} />
           </Link>
         </div>
@@ -181,7 +181,7 @@ export default function Today() {
               const firstVal = firstKr ? resolveKeyResultValue(firstKr, g, goalCtx) : null;
               const openCount = tasks.filter((t) => t.goalId === g.id && !t.parentId && t.status !== 'done').length;
               return (
-                <Card key={g.id} hover onClick={() => nav(`/goals?open=${g.id}`)} className="!p-4 space-y-2">
+                <Card key={g.id} hover onClick={() => nav(`/?open=${g.id}`)} className="!p-4 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-sm truncate">{g.title}</span>
                     <span className="text-xs font-bold tabular-nums text-muted">{Math.round(p * 100)}%</span>
@@ -200,7 +200,7 @@ export default function Today() {
         ) : (
           <Card className="!p-4 flex items-center justify-between gap-3">
             <span className="text-sm text-muted">No quarterly goals yet — add your school, scholarship, or personal goals in seconds.</span>
-            <Button size="sm" variant="primary" onClick={() => nav('/goals')}>
+            <Button size="sm" variant="primary" onClick={() => nav('/')}>
               Add goals
             </Button>
           </Card>
@@ -212,7 +212,7 @@ export default function Today() {
         {/* Left: Tasks */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">Today&apos;s tasks · {todayTasks.length}</h2>
+            <h2 className="text-sm text-muted">Today&apos;s tasks · {todayTasks.length}</h2>
             <Link to="/tasks" className="text-xs text-muted hover:text-fg flex items-center gap-1">
               All tasks <ArrowRight size={12} />
             </Link>
@@ -255,7 +255,7 @@ export default function Today() {
 
           {!todayTasks.length && inboxNext.length > 0 && (
             <div className="space-y-2">
-              <div className="text-xs font-semibold uppercase tracking-widest text-muted">Up next (unscheduled)</div>
+              <div className="text-sm text-muted">Up next (unscheduled)</div>
               <Card className="!p-2">
                 {inboxNext.map((t) => (
                   <TaskItem key={t.id} task={t} onOpen={setEditing} compact />
@@ -270,7 +270,7 @@ export default function Today() {
           {/* Quick Daily Trackers */}
           <section className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">Daily log</h2>
+              <h2 className="text-sm text-muted">Daily log</h2>
               <Link to="/track" className="text-xs text-muted hover:text-fg flex items-center gap-1">
                 All trackers <ArrowRight size={12} />
               </Link>
@@ -291,7 +291,7 @@ export default function Today() {
               ))}
               {!pinnedBuiltins.length && !pinnedCustom.length && (
                 <div className="text-xs text-muted py-2 text-center">
-                  No metrics pinned. <Link to="/track" className="underline">Configure trackers</Link>
+                  Nothing to log yet. <Link to="/track" className="underline">Open Track</Link>
                 </div>
               )}
             </Card>
@@ -300,7 +300,7 @@ export default function Today() {
           {/* Habits */}
           <section className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">
+              <h2 className="text-sm text-muted">
                 Habits · {habitsDone}/{activeHabits.length}
               </h2>
               <Link to="/track" className="text-xs text-muted hover:text-fg flex items-center gap-1">
@@ -323,7 +323,7 @@ export default function Today() {
           {/* Minimal 1-line Mood Check-in */}
           <Card className="!p-3.5">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold uppercase tracking-widest text-muted">Check-in</span>
+              <span className="text-sm text-muted">Check-in</span>
               {loggedMood && <span className="text-xs text-muted">{MOODS.find((m) => m.v === loggedMood.mood)?.label}</span>}
             </div>
             <div className="flex gap-1.5">
@@ -548,11 +548,11 @@ function Shutdown({ open, onClose }: { open: boolean; onClose: () => void }) {
           {openTasks.length > 0 && ` ${openTasks.length} unfinished task${openTasks.length > 1 ? 's' : ''} will roll over to tomorrow.`}
         </div>
         <div>
-          <div className="text-xs font-medium text-muted uppercase tracking-wide mb-1">Notes / wins</div>
+          <div className="text-sm text-muted mb-1">Notes / wins</div>
           <Textarea value={wins} onChange={(e) => setWins(e.target.value)} placeholder="What went well today?" rows={3} />
         </div>
         <div>
-          <div className="text-xs font-medium text-muted uppercase tracking-wide mb-1">Tomorrow&apos;s top priority</div>
+          <div className="text-sm text-muted mb-1">Tomorrow&apos;s top priority</div>
           <Input value={tomorrowTop} onChange={(e) => setTomorrowTop(e.target.value)} placeholder="One thing to tackle first tomorrow" />
         </div>
       </div>

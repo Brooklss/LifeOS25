@@ -41,7 +41,7 @@ export default function Character() {
       <Card className="relative overflow-hidden !p-6">
                 <div className="relative flex flex-col sm:flex-row items-center gap-6">
           <motion.div initial={{ scale: 0.8, rotate: -10 }} animate={{ scale: 1, rotate: 0 }} className="w-28 h-28 rounded-3xl pop-bg pop-glow flex flex-col items-center justify-center">
-            <div className="text-[11px] uppercase tracking-widest opacity-80">Level</div>
+            <div className="text-sm opacity-80">Level</div>
             <div className="text-5xl font-black leading-none">{xp.level}</div>
           </motion.div>
           <div className="flex-1 w-full text-center sm:text-left">
@@ -62,17 +62,17 @@ export default function Character() {
               <div className="text-2xl font-black">
                 <AnimatedNumber value={xp.total} />
               </div>
-              <div className="text-[11px] text-muted uppercase">total XP</div>
+              <div className="text-sm text-muted">total XP</div>
             </div>
             <div>
               <div className="text-2xl font-black text-amber-400">
                 🪙 <AnimatedNumber value={xp.coins} />
               </div>
-              <div className="text-[11px] text-muted uppercase">coins</div>
+              <div className="text-sm text-muted">coins</div>
             </div>
             <div>
               <div className="text-2xl font-black text-emerald-400">+{xp.today}</div>
-              <div className="text-[11px] text-muted uppercase">today</div>
+              <div className="text-sm text-muted">today</div>
             </div>
           </div>
         </div>
@@ -132,7 +132,7 @@ function StatsTab({ byStat, level }: { byStat: Partial<Record<StatKey, number>>;
           );
         })}
         <Card className="!p-4">
-          <div className="text-xs font-semibold text-muted uppercase tracking-wider mb-2">Title path</div>
+          <div className="text-sm text-muted mb-2">Title path</div>
           <div className="flex flex-wrap gap-1.5">
             {TITLES.map((t, i) => {
               const at = i * 3 + 1;
@@ -170,7 +170,7 @@ function AchievementsTab() {
               <div className="text-4xl mb-2">{at ? a.icon : <Lock className="mx-auto text-faint" size={34} />}</div>
               <div className="font-bold text-sm">{a.title}</div>
               <div className="text-[11px] text-muted mt-0.5">{a.description}</div>
-              <div className="text-[10px] mt-2 font-semibold uppercase tracking-wider" style={{ color: t.color }}>
+              <div className="text-sm mt-2" style={{ color: t.color }}>
                 {t.label}
                 {at ? ` · ${format(at, 'MMM d')}` : ''}
               </div>

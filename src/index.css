@@ -211,6 +211,7 @@ input[type='date'].input, input[type='time'].input, input[type='datetime-local']
 .prose-lite hr { border-color: var(--line); margin: 1rem 0; }
 
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+.safe-footer { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
 

@@ -17,9 +17,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: 'LifeOS — Build the Ultimate You',
+        name: 'LifeOS',
         short_name: 'LifeOS',
-        description: 'Goals, 12 Week Year, tasks, habits, focus, journal, health, learning and finance in one place.',
+        description: 'Your goals for the quarter and for life, with a one-minute check-in a week.',
         theme_color: '#0a0a0a',
         background_color: '#0a0a0a',
         display: 'standalone',
@@ -32,8 +32,8 @@ export default defineConfig({
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
         shortcuts: [
-          { name: 'Today', url: base },
-          { name: 'Goals', url: `${base}goals` },
+          { name: 'Quarter', url: base },
+          { name: 'Tasks', url: `${base}tasks` },
           { name: 'Track', url: `${base}track` },
           { name: 'Data', url: `${base}data` },
         ],

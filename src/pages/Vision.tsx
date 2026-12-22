@@ -81,7 +81,7 @@ function LifeWheelTab() {
           </div>
           <div className="text-right">
             <div className="text-3xl font-black grad-text">{avg.toFixed(1)}</div>
-            <div className="text-[10px] uppercase tracking-widest text-muted">Balance</div>
+            <div className="text-sm text-muted">Balance</div>
           </div>
         </div>
         <div className="h-80">
@@ -170,12 +170,12 @@ function VisionTab() {
     <div className="space-y-6">
       <div className="grid md:grid-cols-2 gap-6">
         <Card className="!p-6 relative overflow-hidden">
-          <div className="text-[11px] uppercase tracking-widest text-muted font-semibold">Yearly theme · {year}</div>
+          <div className="text-sm text-muted">Yearly theme · {year}</div>
           <p className="text-xs text-muted mt-1">A theme instead of resolutions: a direction, not a pass/fail target.</p>
           <Input value={theme ?? s.yearTheme?.[year] ?? ''} onChange={(e) => setTheme(e.target.value)} placeholder="e.g. Year of Health" className="mt-3 !text-2xl !font-black !py-3" />
         </Card>
         <Card className="!p-6">
-          <div className="text-[11px] uppercase tracking-widest text-muted font-semibold">Core values</div>
+          <div className="text-sm text-muted">Core values</div>
           <div className="flex flex-wrap gap-2 mt-3">
             {values.map((x) => (
               <span key={x} className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-accent/15 text-accent text-sm font-semibold">

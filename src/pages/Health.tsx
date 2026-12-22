@@ -127,7 +127,7 @@ function Overview() {
             <div className="text-xl font-black">{lastSleep ? `${lastSleep.hours}h` : '–'}</div>
           </div>
           <div className="text-sm text-muted mt-2">Last night&apos;s sleep</div>
-          <div className="text-xs text-faint mt-3">{lastSleep ? `Quality ${'★'.repeat(lastSleep.quality)}` : 'Log it in the Sleep tab'}</div>
+          <div className="text-xs text-faint mt-3">{lastSleep?.quality ? `Quality ${'★'.repeat(lastSleep.quality)}` : 'Log it in the Sleep tab'}</div>
         </Card>
         <Card className="flex flex-col items-center text-center">
           <div className="w-[110px] h-[110px] rounded-full flex flex-col items-center justify-center bg-surface-2 border-[10px] border-surface-3">
@@ -205,7 +205,7 @@ function SleepTab() {
   });
   const week = sorted.filter((l) => l.date > dstr(addDays(new Date(), -7)));
   const debt = sum(week.map((l) => Math.max(0, s.sleepGoal - l.hours)));
-  const bedMins = week.map((l) => (timeToMin(l.bed) < 720 ? timeToMin(l.bed) + 1440 : timeToMin(l.bed)));
+  const bedMins = week.flatMap((l) => (l.bed ? [timeToMin(l.bed) < 720 ? timeToMin(l.bed) + 1440 : timeToMin(l.bed)] : []));
   const bedSd = bedMins.length > 2 ? Math.sqrt(avg(bedMins.map((m) => (m - avg(bedMins)) ** 2))) : 0;
   const save = async () => {
     const isNew = !logs.some((l) => l.date === date);

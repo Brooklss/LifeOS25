@@ -82,7 +82,7 @@ export function Select({ className, children, ...p }: SelectHTMLAttributes<HTMLS
 export function Field({ label, hint, children, className }: { label: string; hint?: string; children: ReactNode; className?: string }) {
   return (
     <label className={cn('block space-y-1.5', className)}>
-      <span className="text-xs font-medium text-muted uppercase tracking-wide">{label}</span>
+      <span className="block text-sm font-medium text-muted">{label}</span>
       {children}
       {hint && <span className="block text-xs text-faint">{hint}</span>}
     </label>
@@ -124,7 +124,7 @@ export function Modal({ open, onClose, title, children, size = 'md', footer }: {
               </div>
             )}
             <div className="px-5 pb-5 pt-1 overflow-y-auto flex-1">{children}</div>
-            {footer && <div className="px-5 py-3 border-t border-line flex justify-end gap-2 safe-bottom">{footer}</div>}
+            {footer && <div className="px-5 py-3 border-t border-line flex justify-end gap-2 safe-footer">{footer}</div>}
           </motion.div>
         </motion.div>
       )}
@@ -250,7 +250,7 @@ export function Stat({ label, value, sub, icon, color, className }: { label: str
   return (
     <Card className={cn('!p-4', className)}>
       <div className="flex items-center justify-between">
-        <span className="text-xs text-muted font-medium uppercase tracking-wide">{label}</span>
+        <span className="text-sm text-muted font-medium">{label}</span>
         {icon && (
           <span className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ background: `color-mix(in srgb, ${color ?? 'var(--accent)'} 15%, transparent)`, color: color ?? 'var(--accent)' }}>
             {icon}
@@ -267,18 +267,21 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
   return (
     <button type="button" onClick={() => onChange(!checked)} className="flex items-center gap-3" aria-pressed={checked}>
       <span className={cn('relative w-11 h-6 rounded-full transition', checked ? 'grad-bg' : 'bg-surface-3')}>
-        <motion.span layout className="absolute top-0.5 w-5 h-5 rounded-full bg-white shadow" style={{ left: checked ? 22 : 2 }} transition={{ type: 'spring', stiffness: 500, damping: 30 }} />
+        <motion.span layout className={cn('absolute top-0.5 w-5 h-5 rounded-full shadow', checked ? 'bg-on-accent' : 'bg-white')} style={{ left: checked ? 22 : 2 }} transition={{ type: 'spring', stiffness: 500, damping: 30 }} />
       </span>
       {label && <span className="text-sm">{label}</span>}
     </button>
   );
 }
 
-export function CheckCircle({ checked, onClick, color, size = 26, partial }: { checked: boolean; onClick?: (e: React.MouseEvent) => void; color?: string; size?: number; partial?: number }) {
+export function CheckCircle({ checked, onClick, color, size = 26, partial, label }: { checked: boolean; onClick?: (e: React.MouseEvent) => void; color?: string; size?: number; partial?: number; label?: string }) {
   const c = color ?? 'var(--accent)';
   return (
     <motion.button
       type="button"
+      role="checkbox"
+      aria-checked={checked}
+      aria-label={label ?? 'Done'}
       whileTap={{ scale: 0.8 }}
       onClick={(e) => {
         e.stopPropagation();
@@ -286,7 +289,6 @@ export function CheckCircle({ checked, onClick, color, size = 26, partial }: { c
       }}
       className="relative shrink-0 rounded-full flex items-center justify-center transition"
       style={{ width: size, height: size, border: `2px solid ${checked ? c : 'var(--faint)'}`, background: checked ? c : 'transparent' }}
-      aria-label={checked ? 'Mark incomplete' : 'Mark complete'}
     >
       {!checked && partial ? (
         <svg width={size} height={size} className="absolute -rotate-90" style={{ inset: -2 }}>
@@ -296,7 +298,7 @@ export function CheckCircle({ checked, onClick, color, size = 26, partial }: { c
       <AnimatePresence>
         {checked && (
           <motion.span initial={{ scale: 0, rotate: -45 }} animate={{ scale: 1, rotate: 0 }} exit={{ scale: 0 }} transition={{ type: 'spring', stiffness: 600, damping: 20 }}>
-            <Check size={size * 0.6} strokeWidth={3.5} className="text-white" />
+            <Check size={size * 0.6} strokeWidth={3.5} className={color ? 'text-white' : 'text-on-accent'} />
           </motion.span>
         )}
       </AnimatePresence>
@@ -316,7 +318,7 @@ export function AnimatedNumber({ value, decimals = 0 }: { value: number; decimal
 }
 
 /** GitHub-style contribution heatmap. values: date -> intensity (0..1). */
-export function Heatmap({ values, weeks = 26, color, onClick, cell = 12 }: { values: Record<string, number>; weeks?: number; color?: string; onClick?: (date: string) => void; cell?: number }) {
+export function Heatmap({ values, weeks = 26, color, onClick, cell = 12, label }: { values: Record<string, number>; weeks?: number; color?: string; onClick?: (date: string) => void; cell?: number; label?: (date: string) => string }) {
   const today = new Date();
   const end = addDays(today, 6 - ((getDay(today) + 6) % 7)); // sunday end of this week (monday start)
   const start = addDays(end, -(weeks * 7) + 1);
@@ -342,7 +344,7 @@ export function Heatmap({ values, weeks = 26, color, onClick, cell = 12 }: { val
               return (
                 <div
                   key={ds}
-                  title={`${format(date, 'EEE, MMM d')}${v ? ` — ${Math.round(v * 100)}%` : ''}`}
+                  title={`${format(date, 'EEE, MMM d')}${label ? `, ${label(ds)}` : v ? `, ${Math.round(v * 100)}%` : ''}`}
                   onClick={() => !future && onClick?.(ds)}
                   className={cn('rounded-[3px] transition hover:scale-125', onClick && !future && 'cursor-pointer', ds === todayS && 'ring-1 ring-fg/50')}
                   style={{
@@ -364,7 +366,7 @@ export function Section({ title, action, children, className }: { title: ReactNo
   return (
     <section className={cn('space-y-3', className)}>
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-muted uppercase tracking-wider">{title}</h2>
+        <h2 className="text-sm font-semibold text-muted">{title}</h2>
         {action}
       </div>
       {children}

@@ -1,11 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import {
-  Search, Plus, Cloud, CloudOff, RefreshCw, AlertTriangle, LayoutGrid,
-  Sun, Target, SlidersHorizontal, Database, Timer, HardDrive, Settings, ChevronDown, ListChecks,
-} from 'lucide-react';
-import { CORE_NAV, EXTRA_NAV, ALL_NAV } from '../lib/nav';
+import { Search, Plus, Cloud, CloudOff, RefreshCw, AlertTriangle, LayoutGrid, Timer, HardDrive, Settings } from 'lucide-react';
+import { ALL_NAV, CORE_NAV, SETTINGS_NAV, chosenTools, type NavItem } from '../lib/nav';
 import { useXp } from '../lib/hooks';
 import { titleFor } from '../lib/xp';
 import { useSettings } from '../lib/settings';
@@ -28,8 +25,8 @@ function SyncPill() {
       </button>
     );
   const map = {
-    idle: { icon: <Cloud size={13} />, label: 'Synced', cls: 'text-emerald-400' },
-    syncing: { icon: <RefreshCw size={13} className="animate-spin" />, label: 'Syncing', cls: 'text-fg' },
+    idle: { icon: <Cloud size={13} />, label: 'Synced', cls: 'text-muted' },
+    syncing: { icon: <RefreshCw size={13} className="animate-spin" />, label: 'Syncing', cls: 'text-muted' },
     offline: { icon: <CloudOff size={13} />, label: `Offline${s.pending ? ` · ${s.pending}` : ''}`, cls: 'text-amber-400' },
     error: { icon: <AlertTriangle size={13} />, label: 'Sync error', cls: 'text-rose-400' },
     local: { icon: <Cloud size={13} />, label: 'Local', cls: 'text-muted' },
@@ -77,7 +74,7 @@ function LevelBadge({ compact }: { compact?: boolean }) {
   );
 }
 
-function SidebarLink({ to, icon: Icon, label }: { to: string; icon: typeof Sun; label: string }) {
+function SidebarLink({ to, icon: Icon, label }: NavItem) {
   return (
     <NavLink
       to={to}
@@ -100,10 +97,7 @@ function SidebarLink({ to, icon: Icon, label }: { to: string; icon: typeof Sun; 
 function Sidebar() {
   const [s] = useSettings();
   const xp = useXp();
-  const loc = useLocation();
-  const onExtraRoute = EXTRA_NAV.some((e) => loc.pathname.startsWith(e.to));
-  const [moreOpen, setMoreOpen] = useState(onExtraRoute);
-  const showExtras = s.showAllNav || moreOpen;
+  const tools = chosenTools(s.tools);
 
   return (
     <aside className="hidden lg:flex flex-col w-56 shrink-0 h-screen sticky top-0 border-r border-line bg-bg z-20">
@@ -118,31 +112,19 @@ function Sidebar() {
 
       <nav className="flex-1 overflow-y-auto px-3 pb-3 space-y-1">
         {CORE_NAV.map((it) => (
-          <SidebarLink key={it.to} to={it.to} icon={it.icon} label={it.label} />
+          <SidebarLink key={it.to} {...it} />
         ))}
-
-        <div className="pt-3">
-          {!s.showAllNav && (
-            <button
-              onClick={() => setMoreOpen((v) => !v)}
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-faint hover:text-muted transition"
-            >
-              <ChevronDown size={14} className={cn('transition-transform', showExtras && 'rotate-180')} />
-              <span>More tools</span>
-            </button>
-          )}
-          {showExtras && (
-            <div className="mt-1 space-y-0.5">
-              {EXTRA_NAV.filter((it) => !s.minimalMode || it.to !== '/character').map((it) => (
-                <SidebarLink key={it.to} to={it.to} icon={it.icon} label={it.label} />
-              ))}
-            </div>
-          )}
-        </div>
+        {tools.length > 0 && (
+          <div className="mt-3 pt-3 border-t border-line space-y-1">
+            {tools.map((it) => (
+              <SidebarLink key={it.to} {...it} />
+            ))}
+          </div>
+        )}
       </nav>
 
       <div className="p-3 border-t border-line space-y-2">
-        <SidebarLink to="/settings" icon={Settings} label="Settings" />
+        <SidebarLink {...SETTINGS_NAV} />
         {!s.minimalMode && (
           <div className="pt-2 border-t border-line">
             <div className="flex items-center justify-between px-1">
@@ -179,7 +161,7 @@ function TopBar() {
       <button onClick={() => nav('/settings')} className="lg:hidden w-8 h-8 rounded-xl flex items-center justify-center text-muted hover:bg-surface-2" aria-label="Settings">
         <Settings size={17} />
       </button>
-      <button onClick={() => emit('openQuickAdd', {})} className="w-8 h-8 rounded-xl grad-bg flex items-center justify-center hover:opacity-90 active:scale-95 transition" aria-label="Quick add" title="Quick add (Q)">
+      <button onClick={() => emit('openQuickAdd', {})} className="w-8 h-8 rounded-xl grad-bg flex items-center justify-center hover:opacity-90 active:scale-95 transition" aria-label="Add a task" title="Add a task (Q)">
         <Plus size={17} />
       </button>
       {!s.minimalMode && (
@@ -194,18 +176,10 @@ function TopBar() {
 function MobileNav() {
   const [s] = useSettings();
   const [more, setMore] = useState(false);
-  const tabs = [
-    { to: '/', label: 'Today', icon: Sun },
-    { to: '/goals', label: 'Goals', icon: Target },
-    { to: '/track', label: 'Track', icon: SlidersHorizontal },
-    { to: '/data', label: 'Data', icon: Database },
-  ];
-  const sheetItems = [
-    { to: '/tasks', label: 'Tasks', icon: ListChecks },
-    { to: '/focus', label: 'Focus', icon: Timer },
-    ...EXTRA_NAV.filter((it) => !s.minimalMode || it.to !== '/character'),
-    { to: '/settings', label: 'Settings', icon: Settings },
-  ];
+  // five fit. With extra tools on, the last one opens a sheet with the rest
+  const tools = chosenTools(s.tools);
+  const tabs = tools.length ? CORE_NAV.slice(0, 4) : CORE_NAV;
+  const sheetItems = [...CORE_NAV.slice(4), ...tools, SETTINGS_NAV];
 
   return (
     <>
@@ -221,9 +195,11 @@ function MobileNav() {
               )}
             </NavLink>
           ))}
-          <button onClick={() => setMore(true)} className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-muted">
-            <LayoutGrid size={20} strokeWidth={1.8} /> More
-          </button>
+          {tools.length > 0 && (
+            <button onClick={() => setMore(true)} className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-muted">
+              <LayoutGrid size={20} strokeWidth={1.8} /> More
+            </button>
+          )}
         </div>
       </nav>
       <AnimatePresence>

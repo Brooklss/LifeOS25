@@ -5,6 +5,7 @@ import { award } from './xp';
 import { sfx } from './audio';
 import { confetti } from './confetti';
 import { toast } from './bus';
+import { getSettings } from './settings';
 import { nextOccurrence } from './nlp';
 import { todayStr, vibrate } from './utils';
 import type { CollectionName, Habit, HabitLog, Task, Types } from './types';
@@ -17,7 +18,7 @@ export async function completeTask(t: Task, origin?: { x: number; y: number }) {
     return;
   }
   sfx.pop();
-  if (t.frog || t.priority === 1) confetti(0.6, origin);
+  if ((t.frog || t.priority === 1) && !getSettings().minimalMode) confetti(0.6, origin);
   if (t.recurrence && t.due) {
     // roll recurring task forward and count the completion
     await patch('tasks', t.id, {

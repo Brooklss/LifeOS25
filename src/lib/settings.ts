@@ -48,11 +48,13 @@ export interface Settings {
   pomodoro: { focus: number; short: number; long: number; longEvery: number };
   aiModel: string;
   notifications: boolean;
-  reviewDay: number; // 0..6
+  reviewDay: number; // 0..6, the day of the weekly check-in
+  checkinReminder: boolean;
   yearTheme: Record<string, string>;
   minimalMode: boolean;
-  showAllNav: boolean;
-  pinnedMetrics: string[];
+  tools: string[]; // optional pages shown in the menu
+  pinnedMetrics: string[]; // built-in numbers asked about in the weekly check-in
+  trackedMetrics?: string[]; // built-in numbers shown in Track. Not set yet = the ones with data
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -78,9 +80,10 @@ export const DEFAULT_SETTINGS: Settings = {
   aiModel: 'claude-opus-5-5',
   notifications: false,
   reviewDay: 0,
+  checkinReminder: false,
   yearTheme: {},
   minimalMode: true,
-  showAllNav: false,
+  tools: [],
   pinnedMetrics: [],
 };
 

@@ -66,7 +66,7 @@ export default function Habits() {
             <div className="text-xl font-black">{Math.round(pct * 100)}%</div>
           </ProgressRing>
           <div>
-            <div className="text-xs text-muted uppercase tracking-widest">Today</div>
+            <div className="text-sm text-muted">Today</div>
             <div className="text-2xl font-bold">
               {doneToday.length}/{scheduledToday.length}
             </div>
@@ -74,7 +74,7 @@ export default function Habits() {
           </div>
         </Card>
         <Card>
-          <div className="text-xs text-muted uppercase tracking-widest mb-2">Consistency (all habits)</div>
+          <div className="text-sm text-muted mb-2">Consistency (all habits)</div>
           <Heatmap values={overallHeat} weeks={26} cell={11} />
         </Card>
       </div>
@@ -190,7 +190,7 @@ function IdentityTab({ habits, logs }: { habits: Habit[]; logs: HabitLog[] }) {
               <div className="text-lg font-bold">{id === 'Unassigned' ? id : `“${id}”`}</div>
               <div className="text-right">
                 <div className="text-2xl font-black grad-text">{votes}</div>
-                <div className="text-[10px] text-muted uppercase tracking-widest">votes cast</div>
+                <div className="text-sm text-muted">votes cast</div>
               </div>
             </div>
             <div className="flex flex-wrap gap-2 mt-3">
@@ -452,7 +452,7 @@ function RoutineRunner({ routine, onClose }: { routine: Routine | null; onClose:
       </div>
       <AnimatePresence mode="wait">
         <motion.div key={i} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="text-center py-4">
-          <div className="text-xs text-muted uppercase tracking-widest">
+          <div className="text-sm text-muted">
             Step {i + 1} of {routine.steps.length}
           </div>
           <div className="text-3xl font-bold mt-2">{step.title}</div>

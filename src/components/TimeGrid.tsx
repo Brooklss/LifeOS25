@@ -109,7 +109,7 @@ export function TimeGrid({
         <div className="w-12 shrink-0" />
         {columns.map((c) => (
           <div key={c.key} className={cn('flex-1 text-center py-2 min-w-[90px]', c.highlight && 'text-accent')}>
-            <div className="text-[11px] uppercase tracking-wide text-muted">{c.label}</div>
+            <div className="text-sm text-muted">{c.label}</div>
             {c.sub && <div className={cn('text-lg font-bold', c.highlight && 'grad-text')}>{c.sub}</div>}
           </div>
         ))}

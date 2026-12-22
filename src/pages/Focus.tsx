@@ -107,7 +107,7 @@ export default function Focus() {
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               {!s.minimalMode && (t.isFocus ? <Plant kind={t.plant} growth={progress} size={120} /> : <div className="text-6xl mb-4">☕</div>)}
               <div className="text-5xl sm:text-6xl font-black tabular-nums tracking-tight">{fmtClock(t.left)}</div>
-              <div className="text-xs text-muted mt-1 uppercase tracking-widest">{t.isFocus ? `Session ${t.cycle + 1}` : 'Break time'}</div>
+              <div className="text-sm text-muted mt-1">{t.isFocus ? `Session ${t.cycle + 1}` : 'Break time'}</div>
               {goal && <div className="text-xs text-muted mt-2 max-w-[180px] truncate">{goal.title}</div>}
             </div>
           </div>
@@ -309,7 +309,7 @@ function AfterSession({ data, onClose }: { data: { id: string; minutes: number }
           {data?.minutes} minutes of focus. +{data?.minutes} XP. How did it go?
         </p>
         <div>
-          <div className="text-xs font-medium text-muted uppercase tracking-wide mb-2">Flow state</div>
+          <div className="text-sm text-muted mb-2">Flow state</div>
           <div className="flex gap-2">
             {[1, 2, 3, 4, 5].map((n) => (
               <button key={n} onClick={() => setFlow(n)} className={cn('flex-1 py-3 rounded-xl text-xl border transition', flow === n ? 'border-accent bg-accent/15' : 'border-line bg-surface-2')}>
@@ -319,7 +319,7 @@ function AfterSession({ data, onClose }: { data: { id: string; minutes: number }
           </div>
         </div>
         <div>
-          <div className="text-xs font-medium text-muted uppercase tracking-wide mb-2">What pulled you away?</div>
+          <div className="text-sm text-muted mb-2">What pulled you away?</div>
           <div className="flex flex-wrap gap-1.5">
             {DISTRACTIONS.map((d) => (
               <Chip key={d} active={dist.includes(d)} onClick={() => setDist(dist.includes(d) ? dist.filter((x) => x !== d) : [...dist, d])}>

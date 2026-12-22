@@ -7,13 +7,14 @@ import { CheckCircle, Chip } from './ui';
 import { PRIORITY_COLORS } from './TaskEditor';
 import { completeTask } from '../lib/actions';
 import { timer } from '../lib/timer';
+import { getSettings } from '../lib/settings';
 import { cn, pd, todayStr } from '../lib/utils';
 import type { Project, Task } from '../lib/types';
 
 export function dueLabel(t: Task) {
   if (!t.due) return null;
   const d = pd(t.due);
-  const overdue = t.due < todayStr() && t.status !== 'done';
+  const overdue = t.due < todayStr() && t.status !== 'done' && !getSettings().minimalMode; // a passed date is just a date
   const label = isToday(d) ? 'Today' : isTomorrow(d) ? 'Tomorrow' : isPast(d) ? format(d, 'MMM d') : format(d, 'EEE, MMM d');
   return { label: `${label}${t.dueTime ? ` ${t.dueTime}` : ''}`, overdue };
 }
@@ -43,8 +44,9 @@ export function TaskItem({ task, project, onOpen, subCount, draggable, compact }
     >
       <div className="pt-0.5">
         <CheckCircle
+          label={task.title}
           checked={done}
-          color={PRIORITY_COLORS[task.priority]}
+          color={task.priority < 3 ? PRIORITY_COLORS[task.priority] : undefined}
           onClick={(e) => {
             const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
             void completeTask(task, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
@@ -58,13 +60,13 @@ export function TaskItem({ task, project, onOpen, subCount, draggable, compact }
           {task.title}
         </div>
         {!compact && (
-          <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px] text-muted">
+          <div className="flex flex-wrap items-center gap-1.5 mt-1 text-xs text-muted empty:hidden">
             {due && (
               <span className={cn('flex items-center gap-1', due.overdue && 'text-rose-400 font-medium')}>
                 <Calendar size={11} /> {due.label}
               </span>
             )}
-            {task.recurrence && <Repeat size={11} className="text-fuchsia-400" />}
+            {task.recurrence && <Repeat size={11} aria-label="Repeats" />}
             {task.estimate ? (
               <span className="flex items-center gap-1">
                 <Hourglass size={11} /> {task.estimate}m

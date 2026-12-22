@@ -1,11 +1,14 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
 import { useSettings, useApplyTheme, getSettings } from './lib/settings';
 import { useSyncStatus } from './lib/sync';
 import { on } from './lib/bus';
 import { useCol } from './lib/store';
 import { startReminderLoop } from './lib/notify';
+import { useWeekLogs } from './lib/goalActions';
+import { askDay, shiftWeek, weekOf } from './lib/weeks';
+import { todayStr } from './lib/utils';
 import { Layout } from './components/Layout';
 import { Overlays } from './components/Overlays';
 import { CommandPalette } from './components/CommandPalette';
@@ -14,8 +17,9 @@ import { AuthScreen, SetupScreen, Splash } from './components/AuthScreens';
 import { PinGate } from './components/PinLock';
 import { Onboarding } from './components/Onboarding';
 
+const Quarter = lazy(() => import('./pages/Quarter'));
+const Life = lazy(() => import('./pages/Life'));
 const Today = lazy(() => import('./pages/Today'));
-const Goals = lazy(() => import('./pages/Goals'));
 const Tasks = lazy(() => import('./pages/Tasks'));
 const Track = lazy(() => import('./pages/Track'));
 const Focus = lazy(() => import('./pages/Focus'));
@@ -49,22 +53,30 @@ function QuickAddHost() {
   return <QuickAdd open={open} onClose={() => setOpen(false)} initialText={text} />;
 }
 
+/** Only what someone asked for: habits with a time on them, and one nudge on check-in day if they turned it on. */
 function Reminders() {
   const habits = useCol('habits');
+  const weeks = useWeekLogs();
   useEffect(
     () =>
       startReminderLoop(() => {
-        if (!getSettings().notifications) return [];
         const s = getSettings();
+        if (!s.notifications) return [];
+        const cur = weekOf(new Date());
+        const checkIn = s.checkinReminder && [cur, shiftWeek(cur, -1)].some((w) => askDay(w, s.reviewDay) === todayStr() && !weeks[w]?.done);
         return [
           ...habits.filter((h) => h.reminder && !h.archived).map((h) => ({ key: h.id, time: h.reminder!, title: `${h.icon} ${h.name}`, body: h.identity ? `Remember: ${h.identity}` : 'Time for your habit' })),
-          { key: 'plan', time: s.workStart, title: '☀️ Plan your day', body: 'Pick your most important tasks and time-block them.' },
-          { key: 'shutdown', time: s.workEnd, title: '🌙 Shutdown ritual', body: 'Review your day and plan tomorrow.' },
+          ...(checkIn ? [{ key: 'checkin', time: '18:00', title: 'Weekly check-in', body: 'About a minute, whenever it suits you.' }] : []),
         ];
       }),
-    [habits],
+    [habits, weeks],
   );
   return null;
+}
+
+/** Goals used to have their own page. Old links still land on the right goal. */
+function OldGoals() {
+  return <Navigate to={{ pathname: '/', search: useLocation().search }} replace />;
 }
 
 function Loading() {
@@ -90,8 +102,10 @@ function Shell() {
       <Layout>
         <Suspense fallback={<Loading />}>
           <Routes>
-            <Route path="/" element={<Today />} />
-            <Route path="/goals" element={<Goals />} />
+            <Route path="/" element={<Quarter />} />
+            <Route path="/life" element={<Life />} />
+            <Route path="/goals" element={<OldGoals />} />
+            <Route path="/today" element={<Today />} />
             <Route path="/tasks" element={<Tasks />} />
             <Route path="/track" element={<Track />} />
             <Route path="/focus" element={<Focus />} />

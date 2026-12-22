@@ -148,7 +148,7 @@ export default function Insights() {
       </div>
 
       <Card className="!p-6">
-        <div className="text-xs uppercase tracking-widest text-muted">Your {thisYear}, wrapped</div>
+        <div className="text-sm text-muted">Your {thisYear}, wrapped</div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-5 mt-4">
           <Wrapped n={sum(yDays.map((d) => d.tasksDone))} label="tasks completed" />
           <Wrapped n={Math.round(sum(yDays.map((d) => d.focusMin)) / 60)} label="hours of deep work" />

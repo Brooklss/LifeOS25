@@ -1,859 +1,507 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { addDays, format } from 'date-fns';
-import {
-  SlidersHorizontal, Plus, Trash2, HeartPulse, Flame, FileText, Pin, PinOff,
-  Check, ArrowUpRight,
-} from 'lucide-react';
-import {
-  LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine,
-} from 'recharts';
-import { useCol, upsert, remove } from '../lib/store';
+import { useState } from 'react';
+import { addDays, addMonths, format, startOfMonth } from 'date-fns';
+import { Archive, ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Button, CheckCircle, Field, IconBtn, Input, Modal, Select, Tabs, Textarea, Toggle } from '../components/ui';
+import { NumberBox } from '../components/WeekAnswer';
+import { patch, remove, upsert, useCol, useColMaybe } from '../lib/store';
 import { useSettings } from '../lib/settings';
-import { removeWithUndo } from '../lib/actions';
+import { removeWithUndo, setHabitValue, toggleHabit } from '../lib/actions';
 import { toast } from '../lib/bus';
-import {
-  HABIT_COLORS, HABIT_ICONS, bestStreak, completionRate, currentStreak, isDoneOn, isScheduled, logMap,
-} from '../lib/habits';
-import {
-  BUILTIN_METRICS, addDailyMetric, latestMetric, metricMap, recentDateSeries, saveTracker, setDailyMetric, trackerMetricType, useTrackers,
-} from '../lib/trackers';
-import { cn, dstr, pd, round, sum, timeToMin, todayStr } from '../lib/utils';
-import {
-  Card, PageHeader, Tabs, Button, Input, Textarea, Select, Field, Modal, Empty,
-  CheckCircle, Chip, ColorPicker, EmojiPicker, Stars,
-} from '../components/ui';
-import { HabitRow } from '../components/HabitRow';
-import type { Habit, TrackerDef } from '../lib/types';
+import { useNow } from '../lib/hooks';
+import { fmtNum } from '../lib/goals';
+import { HABIT_COLORS, isDoneOn, logMap, target as habitTarget } from '../lib/habits';
+import { BUILTIN_METRICS, metricMap, saveTracker, setDailyMetric, trackerMetricType, useTrackers } from '../lib/trackers';
+import { dayLabel, weekOf } from '../lib/weeks';
+import { avg, cn, dstr, mondayOf, pd, round, sum, todayStr } from '../lib/utils';
+import type { Goal, Habit, MetricType, TrackerDef } from '../lib/types';
 
-type Tab = 'trackers' | 'body' | 'habits' | 'notes';
-const tip = { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12 };
-const axis = { fill: 'var(--muted)', fontSize: 11 };
+type Kind = TrackerDef['kind'] | 'habit' | 'sleep';
+
+interface Item {
+  id: string;
+  name: string;
+  icon: string;
+  unit?: string;
+  kind: Kind;
+  map: Record<string, number>; // by day
+  type?: MetricType;
+  tracker?: TrackerDef;
+  habit?: Habit;
+  builtin?: string;
+}
+
+const adds = (k: Kind) => k === 'delta' || k === 'check' || k === 'habit';
+const STEP: Record<string, number> = { calories: 100, protein: 10 };
 
 export default function Track() {
-  const [tab, setTab] = useState<Tab>('trackers');
-  return (
-    <div className="space-y-5">
-      <PageHeader
-        icon={<SlidersHorizontal size={20} />}
-        title="Track"
-        subtitle="Track anything — custom metrics, health, study hours, habits, or quick notes."
-        actions={
-          <div className="hidden sm:flex items-center gap-1.5 text-xs text-muted">
-            <Link to="/finance" className="px-2.5 py-1.5 rounded-xl bg-surface border border-line hover:text-fg flex items-center gap-1">
-              Finance <ArrowUpRight size={12} />
-            </Link>
-            <Link to="/learn" className="px-2.5 py-1.5 rounded-xl bg-surface border border-line hover:text-fg flex items-center gap-1">
-              Learning <ArrowUpRight size={12} />
-            </Link>
-          </div>
-        }
-      />
-
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { key: 'trackers', label: 'Trackers', icon: <SlidersHorizontal size={14} /> },
-          { key: 'body', label: 'Health', icon: <HeartPulse size={14} /> },
-          { key: 'habits', label: 'Habits', icon: <Flame size={14} /> },
-          { key: 'notes', label: 'Notes & Log', icon: <FileText size={14} /> },
-        ]}
-      />
-
-      {tab === 'trackers' && <TrackersTab />}
-      {tab === 'body' && <HealthTab />}
-      {tab === 'habits' && <HabitsTab />}
-      {tab === 'notes' && <NotesLogTab />}
-    </div>
-  );
-}
-
-/* ───────────── Custom & Built-in Trackers ───────────── */
-function TrackersTab() {
-  const [s, updateSettings] = useSettings();
-  const metrics = useCol('metrics');
-  const goals = useCol('goals').filter((g) => g.status === 'active');
+  const [s, update] = useSettings();
+  const metrics = useColMaybe('metrics');
+  const sleep = useCol('sleep');
+  const habits = useCol('habits');
+  const habitLogs = useCol('habitLogs');
   const trackers = useTrackers();
-  const [editing, setEditing] = useState<Partial<TrackerDef> | null>(null);
-  const today = todayStr();
-  const last14 = useMemo(() => recentDateSeries(14), []);
-  const pinnedBuiltins = s.pinnedMetrics ?? [];
+  const goals = useCol('goals').filter((g) => g.status === 'active');
+  const now = useNow();
+  const today = dstr(now);
+  const [back, setBack] = useState(0); // days before today
+  const [open, setOpen] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [tracker, setTracker] = useState<Partial<TrackerDef> | null>(null);
+  const [habit, setHabit] = useState<Partial<Habit> | null>(null);
+  if (!metrics) return null;
 
-  const toggleBuiltinPin = (type: string) => {
-    const next = pinnedBuiltins.includes(type)
-      ? pinnedBuiltins.filter((x) => x !== type)
-      : [...pinnedBuiltins, type];
-    void updateSettings({ pinnedMetrics: next });
-  };
+  const date = dstr(addDays(now, -back));
+  const sleepMap = Object.fromEntries(sleep.map((x) => [x.date, x.hours]));
 
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-sm text-muted">Pin metrics to Today for 1-tap logging, or create custom trackers for any goal.</div>
-        <Button
-          variant="primary"
-          size="sm"
-          icon={<Plus size={15} />}
-          onClick={() => setEditing({ kind: 'delta', icon: '📊', pinnedToday: true })}
-        >
-          New custom tracker
-        </Button>
-      </div>
+  // built-in numbers: the chosen ones, or whatever has been used so far
+  const used = [...BUILTIN_METRICS.filter((b) => s.pinnedMetrics.includes(b.type) || metrics.some((m) => m.type === b.type)).map((b) => b.type as string), ...(sleep.length ? ['sleep'] : [])];
+  const shown = s.trackedMetrics ?? used;
+  const show = (type: string, on: boolean) => update({ trackedMetrics: on ? [...shown, type] : shown.filter((x) => x !== type) });
 
-      {/* Custom Trackers */}
-      {trackers.length > 0 && (
-        <div className="grid md:grid-cols-2 gap-3">
-          {trackers.map((tr) => {
-            const mType = trackerMetricType(tr.id);
-            const map = metricMap(metrics, mType);
-            const todayVal = map[today];
-            const goal = goals.find((g) => g.id === tr.goalId);
-            const total14 = round(sum(last14.map((d) => map[d] ?? 0)), 1);
-            return (
-              <TrackerCard
-                key={tr.id}
-                tracker={tr}
-                today={today}
-                todayVal={todayVal}
-                goalTitle={goal?.title}
-                last14={last14}
-                map={map}
-                total14={total14}
-                onEdit={() => setEditing(tr)}
-                onTogglePin={() => void saveTracker({ ...tr, pinnedToday: !tr.pinnedToday })}
-              />
-            );
-          })}
-        </div>
-      )}
+  const numbers: Item[] = [
+    ...trackers.map((t) => ({ id: t.id, name: t.name, icon: t.icon || '📊', unit: t.unit, kind: t.kind, type: trackerMetricType(t.id), tracker: t, map: metricMap(metrics, trackerMetricType(t.id)) })),
+    ...BUILTIN_METRICS.filter((b) => shown.includes(b.type)).map((b) => ({ id: b.type, name: b.label, icon: b.icon, unit: b.unit === 'steps' ? undefined : b.unit, kind: b.kind, type: b.type, builtin: b.type, map: metricMap(metrics, b.type) })),
+    ...(shown.includes('sleep') ? [{ id: 'sleep', name: 'Sleep', icon: '😴', unit: 'hours', kind: 'sleep' as const, builtin: 'sleep', map: sleepMap }] : []),
+  ];
+  const routines: Item[] = habits
+    .filter((h) => h.kind === 'build' && !h.archived)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .map((h) => ({ id: h.id, name: h.name, icon: h.icon, unit: h.unit, kind: 'habit', habit: h, map: logMap(h.id, habitLogs) }));
+  const items = [...numbers, ...routines];
+  const missing = [...BUILTIN_METRICS.map((b) => ({ type: b.type as string, label: b.label, icon: b.icon })), { type: 'sleep', label: 'Sleep', icon: '😴' }].filter((b) => !shown.includes(b.type));
 
-      {/* Built-in Daily Metrics */}
-      <div>
-        <div className="text-xs font-semibold uppercase tracking-widest text-muted mb-2.5">Core body & health metrics</div>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {BUILTIN_METRICS.map((b) => {
-            const map = metricMap(metrics, b.type);
-            const todayVal = map[today];
-            const latest = latestMetric(metrics, b.type);
-            const goalVal = b.goalOf(s);
-            const pinned = pinnedBuiltins.includes(b.type);
-            return (
-              <Card key={b.type} className="!p-4 space-y-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-xl">{b.icon}</span>
-                  <div className="flex-1">
-                    <div className="font-semibold text-sm">{b.label}</div>
-                    <div className="text-xs text-muted tabular-nums">
-                      {todayVal != null
-                        ? `${todayVal}${goalVal ? ` / ${goalVal}` : ''} ${b.unit}`
-                        : latest
-                          ? `Last (${latest.date}): ${latest.value} ${b.unit}`
-                          : 'No data yet'}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => toggleBuiltinPin(b.type)}
-                    title={pinned ? 'Pinned on Today' : 'Pin to Today'}
-                    className={cn('p-1.5 rounded-lg text-xs', pinned ? 'text-fg bg-surface-3' : 'text-faint hover:text-muted')}
-                  >
-                    {pinned ? <Pin size={14} /> : <PinOff size={14} />}
-                  </button>
-                </div>
-                <QuickLogBar
-                  kind={b.kind}
-                  unit={b.unit}
-                  presets={b.presets}
-                  onLog={(n) => void (b.kind === 'delta' ? addDailyMetric(b.type, n, today) : setDailyMetric(b.type, n, today))}
-                />
-                <MiniStrip dates={last14} map={map} target={goalVal} />
-              </Card>
-            );
-          })}
-        </div>
-      </div>
-
-      {!trackers.length && (
-        <Card className="!p-6">
-          <Empty
-            icon="📊"
-            title="Track anything else"
-            body="Need to track study hours, scholarship applications, pages read, budget spent, or daily check-ins? Create a custom tracker and link it to any goal."
-            action={
-              <Button variant="primary" size="sm" icon={<Plus size={14} />} onClick={() => setEditing({ kind: 'delta', icon: '📚', pinnedToday: true })}>
-                Create custom tracker
-              </Button>
-            }
-          />
-        </Card>
-      )}
-
-      <TrackerEditor tracker={editing} goals={goals} onClose={() => setEditing(null)} />
-    </div>
-  );
-}
-
-function TrackerCard({
-  tracker,
-  today,
-  todayVal,
-  goalTitle,
-  last14,
-  map,
-  total14,
-  onEdit,
-  onTogglePin,
-}: {
-  tracker: TrackerDef;
-  today: string;
-  todayVal: number | undefined;
-  goalTitle?: string;
-  last14: string[];
-  map: Record<string, number>;
-  total14: number;
-  onEdit: () => void;
-  onTogglePin: () => void;
-}) {
-  const mType = trackerMetricType(tracker.id);
-  return (
-    <Card className="!p-4 space-y-3">
-      <div className="flex items-start gap-2.5">
-        <span className="text-2xl">{tracker.icon || '📊'}</span>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-semibold text-sm truncate">{tracker.name}</span>
-            {goalTitle && <Chip>{goalTitle}</Chip>}
-          </div>
-          <div className="text-xs text-muted tabular-nums mt-0.5">
-            Today:{' '}
-            <b className="text-fg">
-              {tracker.kind === 'check'
-                ? todayVal
-                  ? 'Done'
-                  : 'Not yet'
-                : `${todayVal ?? 0}${tracker.target ? ` / ${tracker.target}` : ''} ${tracker.unit ?? ''}`}
-            </b>
-            {' · '}14d: {tracker.kind === 'check' ? `${last14.filter((d) => map[d]).length}/14d` : `${total14} ${tracker.unit ?? ''}`}
-          </div>
-        </div>
-        <button
-          onClick={onTogglePin}
-          title={tracker.pinnedToday ? 'Pinned on Today' : 'Pin to Today'}
-          className={cn('p-1.5 rounded-lg', tracker.pinnedToday ? 'text-fg bg-surface-3' : 'text-faint hover:text-muted')}
-        >
-          {tracker.pinnedToday ? <Pin size={14} /> : <PinOff size={14} />}
-        </button>
-        <Button size="sm" variant="ghost" onClick={onEdit}>
-          Edit
-        </Button>
-      </div>
-
-      {tracker.kind === 'check' ? (
-        <div className="flex items-center justify-between bg-surface-2 rounded-xl px-3 py-2">
-          <span className="text-xs text-muted">Mark today complete</span>
-          <CheckCircle checked={!!todayVal} size={24} onClick={() => void setDailyMetric(mType, todayVal ? 0 : 1, today)} />
-        </div>
-      ) : tracker.kind === 'rating' ? (
-        <div className="flex gap-1.5">
-          {[1, 2, 3, 4, 5].map((n) => (
-            <button
-              key={n}
-              onClick={() => void setDailyMetric(mType, n, today)}
-              className={cn('flex-1 py-1.5 rounded-xl text-sm font-semibold', todayVal === n ? 'grad-bg' : 'bg-surface-2 text-muted')}
-            >
-              {n}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <QuickLogBar
-          kind={tracker.kind}
-          unit={tracker.unit}
-          presets={tracker.kind === 'delta' ? [1] : undefined}
-          onLog={(n) => void (tracker.kind === 'delta' ? addDailyMetric(mType, n, today) : setDailyMetric(mType, n, today))}
-        />
-      )}
-
-      <MiniStrip dates={last14} map={map} target={tracker.target} />
-    </Card>
-  );
-}
-
-function QuickLogBar({
-  kind,
-  unit,
-  presets,
-  onLog,
-}: {
-  kind: 'number' | 'delta';
-  unit?: string;
-  presets?: number[];
-  onLog: (n: number) => void;
-}) {
-  const [val, setVal] = useState('');
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        const n = Number(val);
-        if (!val.trim() || Number.isNaN(n)) return;
-        onLog(n);
-        setVal('');
-      }}
-      className="flex items-center gap-1.5"
-    >
-      {presets?.map((p) => (
-        <Button key={p} type="button" size="sm" variant="soft" onClick={() => onLog(p)}>
-          +{p}
+  const choices = (
+    <div className="flex flex-wrap gap-2 justify-center">
+      {missing.map((b) => (
+        <Button key={b.type} onClick={() => (void show(b.type, true), setAdding(false))}>
+          <span className="grayscale">{b.icon}</span> {b.label}
         </Button>
       ))}
-      <Input
-        type="number"
-        step="any"
-        value={val}
-        onChange={(e) => setVal(e.target.value)}
-        placeholder={kind === 'delta' ? `Add ${unit || 'value'}` : `Set ${unit || 'value'}`}
-        className="!py-1.5 text-xs flex-1"
-      />
-      <Button type="submit" size="sm" variant="primary" disabled={!val.trim()}>
-        Log
+      <Button onClick={() => (setAdding(false), setHabit({ kind: 'build', frequency: 'weekly', timesPerWeek: 3, target: 1, icon: '🔁', color: HABIT_COLORS[0] }))}>
+        <span className="grayscale">🔁</span> A habit
       </Button>
-    </form>
+      <Button onClick={() => (setAdding(false), setTracker({ kind: 'delta', pinnedToday: true }))}>
+        <span className="grayscale">📊</span> Something else
+      </Button>
+    </div>
   );
-}
 
-function MiniStrip({ dates, map, target }: { dates: string[]; map: Record<string, number>; target?: number }) {
-  const max = Math.max(target ?? 0, ...dates.map((d) => map[d] ?? 0), 1);
+  const list = (rows: Item[], label: string) =>
+    rows.length > 0 && (
+      <section className="card divide-y divide-line" aria-label={label}>
+        {rows.map((it) => (
+          <div key={it.id}>
+            <div className="flex items-center gap-3 px-4 sm:px-5 py-3">
+              <button onClick={() => setOpen(open === it.id ? null : it.id)} aria-expanded={open === it.id} className="flex items-center gap-3 flex-1 min-w-0 text-left py-1 group">
+                <span className="text-xl grayscale opacity-80 w-7 text-center shrink-0" aria-hidden>
+                  {it.icon}
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-medium leading-snug break-words group-hover:underline underline-offset-4 decoration-line">{it.name}</span>
+                  <span className="block text-sm text-muted tabular-nums">{lately(it, date)}</span>
+                </span>
+              </button>
+              <Log item={it} date={date} />
+            </div>
+            {open === it.id && (
+              <Details
+                item={it}
+                goals={goals}
+                asked={it.tracker ? !!it.tracker.pinnedToday : it.builtin === 'weight' ? s.pinnedMetrics.includes('weight') : undefined}
+                onAsk={(on) =>
+                  it.tracker
+                    ? void saveTracker({ ...it.tracker, pinnedToday: on })
+                    : void update({ pinnedMetrics: on ? [...s.pinnedMetrics, 'weight'] : s.pinnedMetrics.filter((x) => x !== 'weight') })
+                }
+                onEdit={it.tracker ? () => setTracker(it.tracker!) : it.habit ? () => setHabit(it.habit!) : undefined}
+                onStop={() => {
+                  setOpen(null);
+                  if (it.tracker) void saveTracker({ ...it.tracker, archived: true });
+                  else if (it.habit) void patch('habits', it.habit.id, { archived: true });
+                  else void show(it.builtin!, false);
+                  toast(`${it.name} is off the list`, 'Everything you logged is kept', 'default', {
+                    label: 'Undo',
+                    run: () => (it.tracker ? void saveTracker({ ...it.tracker, archived: false }) : it.habit ? void patch('habits', it.habit.id, { archived: false }) : void update({ trackedMetrics: shown })),
+                  });
+                }}
+              />
+            )}
+          </div>
+        ))}
+      </section>
+    );
+
   return (
-    <div className="flex items-end gap-1 h-7">
-      {dates.map((d) => {
-        const v = map[d] ?? 0;
-        const pct = v > 0 ? Math.max(18, Math.min(100, Math.round((v / max) * 100))) : 10;
-        const hit = target ? v >= target : v > 0;
-        return (
-          <div
-            key={d}
-            title={`${d}: ${v}`}
-            className={cn('flex-1 rounded-sm transition-all', v === 0 ? 'bg-surface-3' : hit ? 'bg-win/80' : 'bg-fg/60')}
-            style={{ height: `${pct}%` }}
-          />
-        );
-      })}
+    <div className="max-w-3xl mx-auto space-y-5">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Track</h1>
+          <div className="flex items-center gap-0.5 text-muted mt-0.5">
+            <span className="first-letter:uppercase inline-block mr-1">{back === 1 ? 'yesterday' : dayLabel(date, now)}</span>
+            <IconBtn title="The day before" onClick={() => setBack(back + 1)} className="!w-7 !h-7">
+              <ChevronLeft size={17} />
+            </IconBtn>
+            <IconBtn title="The day after" disabled={!back} onClick={() => setBack(back - 1)} className="!w-7 !h-7 disabled:opacity-25 disabled:pointer-events-none">
+              <ChevronRight size={17} />
+            </IconBtn>
+          </div>
+        </div>
+        {items.length > 0 && (
+          <Button icon={<Plus size={16} />} onClick={() => setAdding(true)}>
+            Track something
+          </Button>
+        )}
+      </header>
+
+      {!items.length && (
+        <section className="card px-5 py-12 text-center">
+          <h2 className="text-lg font-semibold">What would you like to keep an eye on?</h2>
+          <p className="text-muted mt-1 mb-6">Log it here on the day, or once a week in the check-in. Goals can count from it.</p>
+          {choices}
+        </section>
+      )}
+      {list(numbers, 'Numbers')}
+      {list(routines, 'Habits')}
+
+      <DayNote key={date} date={date} today={date === today} />
+
+      <Modal open={adding} onClose={() => setAdding(false)} title="Track something">
+        <div className="pt-2 pb-3">{choices}</div>
+      </Modal>
+      <TrackerEditor tracker={tracker} onClose={() => setTracker(null)} />
+      <HabitEditor habit={habit} count={habits.length} onClose={() => setHabit(null)} />
     </div>
   );
 }
 
-function TrackerEditor({
-  tracker,
-  goals,
-  onClose,
-}: {
-  tracker: Partial<TrackerDef> | null;
-  goals: { id: string; title: string }[];
-  onClose: () => void;
-}) {
-  const [t, setT] = useState<Partial<TrackerDef>>({});
-  const [lastId, setLastId] = useState('__none');
-  const k = tracker ? tracker.id ?? 'new' : '__none';
-  if (k !== lastId) {
-    setLastId(k);
-    if (tracker) setT(tracker);
+/** "2 hrs", "1 hr" */
+const amount = (n: number, unit?: string) => `${fmtNum(n)}${unit ? ` ${n === 1 ? unit.replace(/([a-rt-z])s$/, '$1') : unit}` : ''}`;
+
+/** "12 hrs this week", "75.2 kg on Dec 20" */
+function lately(it: Item, date: string): string {
+  const from = weekOf(pd(date));
+  const days = Object.keys(it.map).filter((d) => d >= from && d <= date);
+  if (it.kind === 'number') {
+    const last = Object.keys(it.map).filter((d) => d <= date).sort().pop();
+    return last ? `${amount(it.map[last], it.unit)} ${last === date ? (date === todayStr() ? 'today' : 'that day') : `on ${format(pd(last), 'MMM d')}`}` : 'Nothing yet';
   }
+  if (it.habit) {
+    const n = days.filter((d) => isDoneOn(it.habit!, it.map, d)).length;
+    return it.habit.frequency === 'weekly' ? `${n} of ${it.habit.timesPerWeek ?? 3} this week` : `${n} ${n === 1 ? 'day' : 'days'} this week`;
+  }
+  const values = days.map((d) => it.map[d]);
+  if (it.kind === 'sleep' || it.kind === 'rating') return values.length ? `${amount(round(avg(values), 1), it.kind === 'rating' ? 'of 5' : it.unit)} on average this week` : 'Nothing this week';
+  const total = round(sum(values), 2);
+  if (!total) return 'Nothing this week';
+  if (it.kind === 'check') return total === 1 ? 'Once this week' : `${fmtNum(total)} times this week`;
+  return `${amount(total, it.unit)} this week`;
+}
 
+/** The one control a row needs for a day. */
+function Log({ item: it, date }: { item: Item; date: string }) {
+  const v = it.map[date];
+  if (it.habit) {
+    const h = it.habit;
+    if (habitTarget(h) === 1) return <CheckCircle label={h.name} checked={isDoneOn(h, it.map, date)} size={30} onClick={() => void toggleHabit(h, date)} />;
+    return <NumberBox label={h.name} value={v} placeholder={`0 of ${habitTarget(h)}`} stepper onCommit={(n) => setHabitValue(h, date, n)} />;
+  }
+  if (it.kind === 'check') return <CheckCircle label={it.name} checked={!!v} size={30} onClick={() => void (v ? remove('metrics', `${it.type}_${date}`) : setDailyMetric(it.type!, 1, date))} />;
+  if (it.kind === 'rating')
+    return (
+      <div role="radiogroup" aria-label={it.name} className="flex gap-1">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={v === n}
+            onClick={() => void setDailyMetric(it.type!, n, date)}
+            className={cn('w-8 h-9 rounded-lg text-sm border transition', v === n ? 'grad-bg border-transparent font-semibold' : 'border-line bg-surface-2 text-muted hover:text-fg')}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+    );
+  if (it.kind === 'sleep') return <NumberBox label="Hours of sleep" value={v} placeholder="0" stepper step={0.5} onCommit={(hours) => upsert('sleep', { id: `sleep_${date}`, date, hours: Math.min(24, Math.max(0, hours)) })} />;
+  return (
+    <NumberBox
+      label={it.name}
+      value={v}
+      placeholder={it.kind === 'delta' ? '0' : undefined}
+      stepper={it.kind === 'delta'}
+      step={STEP[it.id] ?? 1}
+      onCommit={(n) => setDailyMetric(it.type!, it.kind === 'delta' ? Math.max(0, n) : n, date)}
+    />
+  );
+}
+
+function Details({ item: it, goals, asked, onAsk, onEdit, onStop }: { item: Item; goals: Goal[]; asked?: boolean; onAsk: (on: boolean) => void; onEdit?: () => void; onStop: () => void }) {
+  const source = it.habit ? `habit:${it.habit.id}` : it.tracker ? `tracker:${it.tracker.id}` : `metric:${it.builtin}`;
+  const feeds = goals.filter((g) => g.rhythm?.source === source || g.keyResults?.some((k) => k.source === source));
+  return (
+    <div className="px-4 sm:px-5 pb-4 pt-1 space-y-4">
+      <History item={it} />
+      {feeds.length > 0 && <p className="text-sm text-muted">Counts towards {feeds.map((g) => g.title).join(', ')}</p>}
+      {asked !== undefined && !feeds.length && <Toggle checked={asked} onChange={onAsk} label="Ask me about it in the weekly check-in" />}
+      <div className="flex flex-wrap gap-2 -ml-2.5">
+        {onEdit && (
+          <Button variant="ghost" size="sm" className="!text-sm" icon={<Pencil size={14} />} onClick={onEdit}>
+            Edit
+          </Button>
+        )}
+        <Button variant="ghost" size="sm" className="!text-sm" icon={<Archive size={14} />} onClick={onStop}>
+          Take off the list
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+type Range = 'days' | 'weeks' | 'months';
+
+/** Totals for things that add up, averages for the rest. Empty spans stay empty instead of dropping to zero. */
+function history(it: Item, range: Range): { label: string; value: number | null }[] {
+  const now = new Date();
+  const spans =
+    range === 'days'
+      ? Array.from({ length: 30 }, (_, i) => addDays(now, i - 29)).map((d) => ({ label: format(d, 'MMM d'), from: dstr(d), to: dstr(d) }))
+      : range === 'weeks'
+        ? Array.from({ length: 13 }, (_, i) => addDays(mondayOf(now), (i - 12) * 7)).map((d) => ({ label: format(d, 'MMM d'), from: dstr(d), to: dstr(addDays(d, 6)) }))
+        : Array.from({ length: 12 }, (_, i) => addMonths(startOfMonth(now), i - 11)).map((d) => ({ label: format(d, 'MMM'), from: dstr(d), to: dstr(addDays(addMonths(d, 1), -1)) }));
+  const days = Object.keys(it.map);
+  return spans.map(({ label, from, to }) => {
+    const rows = days.filter((d) => d >= from && d <= to);
+    if (!rows.length) return { label, value: adds(it.kind) ? 0 : null };
+    if (it.habit) return { label, value: rows.filter((d) => isDoneOn(it.habit!, it.map, d)).length };
+    const values = rows.map((d) => it.map[d]);
+    return { label, value: round(adds(it.kind) ? sum(values) : avg(values), 1) };
+  });
+}
+
+/** Three or four round numbers for the axis. */
+function ticksFor(values: number[], fromZero: boolean, whole: boolean): number[] {
+  const max = Math.max(...values);
+  const min = fromZero ? 0 : Math.min(...values);
+  const rough = (max - min || Math.abs(max) || 1) / 3;
+  const unit = 10 ** Math.floor(Math.log10(rough));
+  const step = Math.max(whole ? 1 : 0, [1, 2, 5, 10].map((n) => n * unit).find((n) => n >= rough)!);
+  const from = Math.floor(min / step);
+  return Array.from({ length: Math.max(1, Math.ceil(max / step) - from) + 1 }, (_, i) => round((from + i) * step, 4));
+}
+
+function History({ item }: { item: Item }) {
+  const [range, setRange] = useState<Range>(item.kind === 'habit' || item.kind === 'check' ? 'weeks' : 'days');
+  const data = history(item, range);
+  const unit = item.habit ? (range === 'days' ? '' : 'days') : item.kind === 'check' ? 'times' : item.kind === 'rating' ? 'of 5' : (item.unit ?? '');
+  const values = data.flatMap((d) => (d.value == null ? [] : [d.value]));
+  const ticks = ticksFor(values.length ? values : [0], adds(item.kind), !!item.habit || item.kind === 'check');
+  const axes = (
+    <>
+      <CartesianGrid vertical={false} stroke="var(--line)" />
+      <XAxis dataKey="label" tick={{ fill: 'var(--muted)', fontSize: 12 }} axisLine={false} tickLine={false} tickMargin={8} minTickGap={28} />
+      <YAxis tick={{ fill: 'var(--muted)', fontSize: 12 }} axisLine={false} tickLine={false} width={44} ticks={ticks} domain={[ticks[0], ticks[ticks.length - 1]]} interval={0} />
+      <Tooltip
+        cursor={adds(item.kind) ? { fill: 'var(--surface-2)' } : { stroke: 'var(--muted)', strokeWidth: 1 }}
+        contentStyle={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 13 }}
+        labelStyle={{ color: 'var(--muted)' }}
+        itemStyle={{ color: 'var(--fg)' }}
+        formatter={(v) => [amount(Number(v), unit), item.name]}
+      />
+    </>
+  );
+  return (
+    <div className="space-y-3">
+      <Tabs
+        size="sm"
+        value={range}
+        onChange={setRange}
+        tabs={[
+          { key: 'days', label: '30 days' },
+          { key: 'weeks', label: '13 weeks' },
+          { key: 'months', label: '12 months' },
+        ]}
+      />
+      {data.some((d) => d.value) ? (
+        <div className="h-44" role="img" aria-label={`${item.name}: ${data.filter((d) => d.value).map((d) => `${d.label} ${d.value}`).join(', ')}`}>
+          <ResponsiveContainer>
+            {adds(item.kind) ? (
+              <BarChart data={data} margin={{ top: 6, right: 4, bottom: 0, left: -8 }}>
+                {axes}
+                <Bar dataKey="value" fill="var(--muted)" radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />
+              </BarChart>
+            ) : (
+              <LineChart data={data} margin={{ top: 6, right: 8, bottom: 0, left: -8 }}>
+                {axes}
+                <Line dataKey="value" stroke="var(--fg)" strokeWidth={2} dot={{ r: 3, fill: 'var(--fg)', strokeWidth: 0 }} activeDot={{ r: 5 }} connectNulls isAnimationActive={false} />
+              </LineChart>
+            )}
+          </ResponsiveContainer>
+        </div>
+      ) : (
+        <p className="text-sm text-muted py-6">Nothing logged in this stretch.</p>
+      )}
+    </div>
+  );
+}
+
+/** One free line or paragraph about the day. It is the same entry the Journal shows. */
+function DayNote({ date, today }: { date: string; today: boolean }) {
+  const entry = useCol('journal').find((j) => j.date === date && j.type === 'free');
+  const [text, setText] = useState<string | null>(null);
+  const saved = entry?.content ?? '';
   const save = async () => {
-    if (!t.name?.trim()) return;
-    await saveTracker({ ...t, name: t.name.trim() });
-    toast(t.id ? 'Tracker updated' : 'Tracker created', undefined, 'success');
-    onClose();
+    if (text === null || text === saved) return;
+    await upsert('journal', { id: entry?.id ?? `j_${date}_free`, date, type: 'free', content: text });
+    setText(null);
   };
+  return (
+    <Textarea
+      rows={2}
+      value={text ?? saved}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => void save()}
+      placeholder={today ? 'Anything about today, if you feel like it' : 'Anything about that day'}
+      aria-label="Note about the day"
+      className="!min-h-20 !bg-transparent"
+    />
+  );
+}
 
+const KINDS: { key: TrackerDef['kind']; label: string }[] = [
+  { key: 'delta', label: 'An amount that adds up, like hours or pages' },
+  { key: 'number', label: 'A value that goes up and down, like weight' },
+  { key: 'check', label: 'Yes or no' },
+  { key: 'rating', label: 'A score from 1 to 5' },
+];
+
+/** Fields start from whatever was opened and forget it once closed. */
+function useDraft<T extends { id?: string }>(from: Partial<T> | null): [Partial<T>, (p: Partial<T>) => void] {
+  const [draft, setDraft] = useState<Partial<T>>({});
+  const [last, setLast] = useState<Partial<T> | null>(null);
+  if (from !== last) {
+    setLast(from);
+    if (from) setDraft(from);
+  }
+  return [draft, (p) => setDraft((d) => ({ ...d, ...p }))];
+}
+
+const EDITOR = 'track-editor';
+
+function Buttons({ onDelete, onClose }: { onDelete?: () => void; onClose: () => void }) {
+  return (
+    <>
+      {onDelete && (
+        <Button variant="ghost" className="mr-auto" icon={<Trash2 size={15} />} onClick={() => (onDelete(), onClose())}>
+          Delete
+        </Button>
+      )}
+      <Button variant="ghost" onClick={onClose}>
+        Cancel
+      </Button>
+      <Button variant="primary" type="submit" form={EDITOR}>
+        Save
+      </Button>
+    </>
+  );
+}
+
+function TrackerEditor({ tracker, onClose }: { tracker: Partial<TrackerDef> | null; onClose: () => void }) {
+  const [t, set] = useDraft<TrackerDef>(tracker);
   return (
     <Modal
       open={!!tracker}
       onClose={onClose}
-      title={tracker?.id ? 'Edit tracker' : 'New custom tracker'}
-      footer={
-        <>
-          {tracker?.id && (
-            <Button
-              variant="danger"
-              icon={<Trash2 size={15} />}
-              onClick={() => {
-                void remove('docs', tracker.id!);
-                onClose();
-              }}
-            >
-              Delete
-            </Button>
-          )}
-          <div className="flex-1" />
-          <Button variant="primary" onClick={() => void save()}>
-            Save
-          </Button>
-        </>
-      }
+      title={tracker?.id ? 'Edit' : 'Track something else'}
+      footer={<Buttons onClose={onClose} onDelete={tracker?.id ? () => void removeWithUndo('docs', tracker as never, tracker.name ?? 'tracker') : undefined} />}
     >
-      <div className="space-y-4">
-        <div className="flex gap-2">
-          <Input value={t.icon ?? '📊'} onChange={(e) => setT({ ...t, icon: e.target.value })} className="!w-14 text-center text-lg" />
-          <Input autoFocus value={t.name ?? ''} onChange={(e) => setT({ ...t, name: e.target.value })} placeholder="e.g. Study hours, Pushups, Applications" className="font-semibold" />
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          <Field label="Type">
-            <Select value={t.kind ?? 'delta'} onChange={(e) => setT({ ...t, kind: e.target.value as TrackerDef['kind'] })}>
-              <option value="delta">Daily counter (+)</option>
-              <option value="number">Daily number (=)</option>
-              <option value="check">Yes / No check</option>
-              <option value="rating">1–5 rating</option>
-            </Select>
+      <form
+        id={EDITOR}
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void saveTracker({ ...t, name: t.name!.trim(), unit: t.unit?.trim() || undefined });
+          onClose();
+        }}
+      >
+        <div className="grid grid-cols-[1fr_4rem] gap-3">
+          <Field label="Name">
+            <Input required autoFocus={!tracker?.id} value={t.name ?? ''} onChange={(e) => set({ name: e.target.value })} placeholder="Study hours, pages read" />
           </Field>
-          <Field label="Unit">
-            <Input value={t.unit ?? ''} onChange={(e) => setT({ ...t, unit: e.target.value })} placeholder="hrs, pages, kg" />
-          </Field>
-          <Field label="Daily target">
-            <Input type="number" step="any" value={t.target ?? ''} onChange={(e) => setT({ ...t, target: e.target.value ? Number(e.target.value) : undefined })} placeholder="Optional" />
+          <Field label="Icon">
+            <Input value={t.icon ?? ''} onChange={(e) => set({ icon: e.target.value })} placeholder="📊" className="text-center grayscale" />
           </Field>
         </div>
-        <Field label="Link to goal (optional)">
-          <Select value={t.goalId ?? ''} onChange={(e) => setT({ ...t, goalId: e.target.value || undefined })}>
-            <option value="">None</option>
-            {goals.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.title}
+        <Field label="What kind of thing is it?">
+          <Select value={t.kind ?? 'delta'} onChange={(e) => set({ kind: e.target.value as TrackerDef['kind'] })}>
+            {KINDS.map((k) => (
+              <option key={k.key} value={k.key}>
+                {k.label}
               </option>
             ))}
           </Select>
         </Field>
-        <label className="flex items-center gap-2 text-sm cursor-pointer">
-          <input type="checkbox" checked={t.pinnedToday !== false} onChange={(e) => setT({ ...t, pinnedToday: e.target.checked })} />
-          <span>Pin to Today quick-log</span>
-        </label>
-      </div>
+        {t.kind !== 'check' && t.kind !== 'rating' && (
+          <Field label="Unit">
+            <Input value={t.unit ?? ''} onChange={(e) => set({ unit: e.target.value })} placeholder="hrs, pages, kg" />
+          </Field>
+        )}
+      </form>
     </Modal>
   );
 }
 
-/* ───────────── Health Tab ───────────── */
-function HealthTab() {
-  const [s] = useSettings();
-  const metrics = useCol('metrics');
-  const sleep = useCol('sleep');
-  const today = todayStr();
-
-  const weightMap = metricMap(metrics, 'weight');
-  const calMap = metricMap(metrics, 'calories');
-  const proMap = metricMap(metrics, 'protein');
-  const weights = Object.entries(weightMap).sort(([a], [b]) => a.localeCompare(b));
-  const latestW = weights[weights.length - 1];
-
-  const [wInput, setWInput] = useState('');
-  const [calInput, setCalInput] = useState('');
-  const [proInput, setProInput] = useState('');
-  const [bed, setBed] = useState('23:00');
-  const [wake, setWake] = useState('07:00');
-  const [quality, setQuality] = useState(4);
-
-  const last14 = Array.from({ length: 14 }, (_, i) => {
-    const d = dstr(addDays(new Date(), i - 13));
-    return {
-      day: format(pd(d), 'MMM d'),
-      calories: calMap[d] ?? null,
-      protein: proMap[d] ?? null,
-      weight: weightMap[d] ?? null,
-    };
-  });
-
-  const sleepHours = round((((timeToMin(wake) - timeToMin(bed)) % 1440) + 1440) % 1440 / 60, 1);
-
-  return (
-    <div className="space-y-5">
-      {/* Quick Health Inputs */}
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="!p-4 space-y-2">
-          <div className="text-xs text-muted uppercase tracking-wide">Weight</div>
-          <div className="text-2xl font-bold tabular-nums">{latestW ? `${latestW[1]} kg` : '—'}</div>
-          <form
-            className="flex gap-1.5"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!Number(wInput)) return;
-              await setDailyMetric('weight', Number(wInput), today);
-              setWInput('');
-            }}
-          >
-            <Input type="number" step="0.1" value={wInput} onChange={(e) => setWInput(e.target.value)} placeholder="Today kg" className="!py-1 text-xs" />
-            <Button type="submit" size="sm" variant="primary">
-              Save
-            </Button>
-          </form>
-        </Card>
-
-        <Card className="!p-4 space-y-2">
-          <div className="text-xs text-muted uppercase tracking-wide">Calories today</div>
-          <div className="text-2xl font-bold tabular-nums">
-            {calMap[today] ?? 0} <span className="text-xs text-muted font-normal">/ {s.calorieGoal}</span>
-          </div>
-          <form
-            className="flex gap-1.5"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!Number(calInput)) return;
-              await addDailyMetric('calories', Number(calInput), today);
-              setCalInput('');
-            }}
-          >
-            <Input type="number" value={calInput} onChange={(e) => setCalInput(e.target.value)} placeholder="+ kcal" className="!py-1 text-xs" />
-            <Button type="submit" size="sm" variant="primary">
-              Add
-            </Button>
-          </form>
-        </Card>
-
-        <Card className="!p-4 space-y-2">
-          <div className="text-xs text-muted uppercase tracking-wide">Protein today</div>
-          <div className="text-2xl font-bold tabular-nums">
-            {proMap[today] ?? 0}g <span className="text-xs text-muted font-normal">/ {s.proteinGoal}g</span>
-          </div>
-          <form
-            className="flex gap-1.5"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!Number(proInput)) return;
-              await addDailyMetric('protein', Number(proInput), today);
-              setProInput('');
-            }}
-          >
-            <Input type="number" value={proInput} onChange={(e) => setProInput(e.target.value)} placeholder="+ g" className="!py-1 text-xs" />
-            <Button type="submit" size="sm" variant="primary">
-              Add
-            </Button>
-          </form>
-        </Card>
-
-        <Card className="!p-4 space-y-2">
-          <div className="text-xs text-muted uppercase tracking-wide flex justify-between">
-            <span>Sleep</span>
-            <span>{sleepHours}h</span>
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            <Input type="time" value={bed} onChange={(e) => setBed(e.target.value)} className="!py-1 text-xs" />
-            <Input type="time" value={wake} onChange={(e) => setWake(e.target.value)} className="!py-1 text-xs" />
-          </div>
-          <div className="flex items-center justify-between">
-            <Stars value={quality} onChange={setQuality} size={14} />
-            <Button
-              size="sm"
-              variant="soft"
-              onClick={async () => {
-                await upsert('sleep', { id: `sleep_${today}`, date: today, bed, wake, hours: sleepHours, quality });
-                toast('Sleep logged', `${sleepHours}h`, 'success');
-              }}
-            >
-              Log ({sleep.find((x) => x.date === today)?.hours ?? '—'}h)
-            </Button>
-          </div>
-        </Card>
-      </div>
-
-      {/* Trends */}
-      <div className="grid lg:grid-cols-2 gap-4">
-        <Card>
-          <div className="font-semibold text-sm mb-3">Weight trend</div>
-          {weights.length > 1 ? (
-            <div className="h-44">
-              <ResponsiveContainer>
-                <LineChart data={weights.slice(-30).map(([d, v]) => ({ day: format(pd(d), 'MMM d'), value: v }))}>
-                  <XAxis dataKey="day" tick={axis} axisLine={false} tickLine={false} />
-                  <YAxis domain={['dataMin - 1', 'dataMax + 1']} tick={axis} axisLine={false} tickLine={false} width={36} />
-                  <Tooltip contentStyle={tip} />
-                  <Line dataKey="value" stroke="var(--fg)" strokeWidth={2} dot={{ r: 2.5 }} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          ) : (
-            <p className="text-xs text-muted py-8 text-center">Log weight at least twice to see your trend.</p>
-          )}
-        </Card>
-
-        <Card>
-          <div className="font-semibold text-sm mb-3">Calories · 14 days</div>
-          <div className="h-44">
-            <ResponsiveContainer>
-              <BarChart data={last14}>
-                <XAxis dataKey="day" tick={axis} axisLine={false} tickLine={false} minTickGap={16} />
-                <YAxis tick={axis} axisLine={false} tickLine={false} width={38} />
-                <Tooltip contentStyle={tip} cursor={{ fill: 'var(--surface-2)' }} />
-                <ReferenceLine y={s.calorieGoal} stroke="var(--win)" strokeDasharray="4 4" />
-                <Bar dataKey="calories" fill="var(--muted)" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-      </div>
-    </div>
-  );
-}
-
-/* ───────────── Habits Tab ───────────── */
-function HabitsTab() {
-  const habits = [...useCol('habits')].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  const logs = useCol('habitLogs');
-  const [editing, setEditing] = useState<Partial<Habit> | null>(null);
-  const build = habits.filter((h) => h.kind === 'build' && !h.archived);
-  const today = todayStr();
-  const scheduledToday = build.filter((h) => h.frequency === 'weekly' || isScheduled(h, new Date()));
-
-  return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div className="text-sm text-muted">
-          {scheduledToday.filter((h) => isDoneOn(h, logMap(h.id, logs), today)).length}/{scheduledToday.length} scheduled done today
-        </div>
-        <div className="flex gap-2">
-          <Link to="/habits">
-            <Button size="sm" variant="ghost">Full habit tools</Button>
-          </Link>
-          <Button
-            size="sm"
-            variant="primary"
-            icon={<Plus size={15} />}
-            onClick={() => setEditing({ kind: 'build', frequency: 'daily', icon: '🎯', color: HABIT_COLORS[habits.length % HABIT_COLORS.length], timeOfDay: 'anytime', stat: 'discipline' })}
-          >
-            New habit
-          </Button>
-        </div>
-      </div>
-
-      {build.length ? (
-        <div className="grid sm:grid-cols-2 gap-3">
-          {build.map((h) => {
-            const m = logMap(h.id, logs);
-            return (
-              <div key={h.id} className="space-y-2">
-                <HabitRow habit={h} logs={m} onOpen={() => setEditing(h)} />
-                <div className="flex items-center gap-1 px-1">
-                  {Array.from({ length: 14 }, (_, i) => {
-                    const d = dstr(addDays(new Date(), i - 13));
-                    const done = isDoneOn(h, m, d);
-                    return (
-                      <div
-                        key={d}
-                        title={d}
-                        className="flex-1 h-1.5 rounded-full"
-                        style={{ background: done ? h.color : 'var(--surface-3)' }}
-                      />
-                    );
-                  })}
-                  <span className="text-[10px] text-muted ml-1.5 tabular-nums">
-                    {Math.round(completionRate(h, m, 30) * 100)}% · best {bestStreak(h, m)} · cur {currentStreak(h, m)}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <Card>
-          <Empty
-            icon="🔥"
-            title="No habits yet"
-            body="Keep it small and realistic — 2 to 4 daily habits are enough."
-            action={
-              <Button variant="primary" size="sm" onClick={() => setEditing({ kind: 'build', frequency: 'daily', icon: '💪', color: HABIT_COLORS[0], timeOfDay: 'anytime', stat: 'discipline' })}>
-                Add habit
-              </Button>
-            }
-          />
-        </Card>
-      )}
-
-      <SimpleHabitEditor habit={editing} onClose={() => setEditing(null)} count={habits.length} />
-    </div>
-  );
-}
-
-function SimpleHabitEditor({ habit, onClose, count }: { habit: Partial<Habit> | null; onClose: () => void; count: number }) {
-  const [h, setH] = useState<Partial<Habit>>({});
-  const [key, setKey] = useState('');
-  const k = habit ? habit.id ?? 'new' : '';
-  if (k !== key) {
-    setKey(k);
-    if (habit) setH(habit);
-  }
-  const save = async () => {
-    if (!h.name?.trim()) return;
-    await upsert('habits', { ...h, name: h.name.trim(), order: h.order ?? count } as Habit);
-    onClose();
-  };
+function HabitEditor({ habit, count, onClose }: { habit: Partial<Habit> | null; count: number; onClose: () => void }) {
+  const [h, set] = useDraft<Habit>(habit);
+  const often = h.frequency === 'weekly' && (h.timesPerWeek ?? 3) < 7 ? String(h.timesPerWeek ?? 3) : h.frequency === 'days' ? 'days' : 'daily';
   return (
     <Modal
       open={!!habit}
       onClose={onClose}
       title={habit?.id ? 'Edit habit' : 'New habit'}
-      footer={
-        <>
-          {habit?.id && (
-            <Button
-              variant="danger"
-              icon={<Trash2 size={15} />}
-              onClick={() => {
-                void removeWithUndo('habits', habit as Habit, 'habit');
-                onClose();
-              }}
-            />
-          )}
-          <div className="flex-1" />
-          <Button variant="primary" onClick={() => void save()}>
-            Save
-          </Button>
-        </>
-      }
+      footer={<Buttons onClose={onClose} onDelete={habit?.id ? () => void removeWithUndo('habits', habit as Habit, habit.name ?? 'habit') : undefined} />}
     >
-      <div className="space-y-4">
-        <Input autoFocus value={h.name ?? ''} onChange={(e) => setH({ ...h, name: e.target.value })} placeholder="e.g. Read 20 pages, Study 2h, Meditate" className="font-semibold" />
-        <Field label="Icon">
-          <EmojiPicker emojis={HABIT_ICONS} value={h.icon ?? '🎯'} onChange={(icon) => setH({ ...h, icon })} />
-        </Field>
-        <Field label="Color">
-          <ColorPicker colors={HABIT_COLORS} value={h.color ?? HABIT_COLORS[0]} onChange={(color) => setH({ ...h, color })} />
-        </Field>
-        <div className="grid grid-cols-3 gap-2">
-          <Field label="Frequency">
-            <Select value={h.frequency ?? 'daily'} onChange={(e) => setH({ ...h, frequency: e.target.value as Habit['frequency'] })}>
-              <option value="daily">Daily</option>
-              <option value="weekly">X / week</option>
-            </Select>
+      <form
+        id={EDITOR}
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void upsert('habits', { ...h, name: h.name!.trim(), icon: h.icon?.trim() || '🔁', order: h.order ?? count });
+          onClose();
+        }}
+      >
+        <div className="grid grid-cols-[1fr_4rem] gap-3">
+          <Field label="Name">
+            <Input required autoFocus={!habit?.id} value={h.name ?? ''} onChange={(e) => set({ name: e.target.value })} placeholder="Read, run, call home" />
           </Field>
-          {h.frequency === 'weekly' && (
-            <Field label="Times / week">
-              <Input type="number" min={1} max={7} value={h.timesPerWeek ?? 4} onChange={(e) => setH({ ...h, timesPerWeek: Number(e.target.value) })} />
-            </Field>
-          )}
-          <Field label="Daily target">
-            <Input type="number" min={1} value={h.target ?? 1} onChange={(e) => setH({ ...h, target: Number(e.target.value) || 1 })} />
+          <Field label="Icon">
+            <Input value={h.icon ?? ''} onChange={(e) => set({ icon: e.target.value })} className="text-center grayscale" />
           </Field>
         </div>
-      </div>
-    </Modal>
-  );
-}
-
-/* ───────────── Quick Notes & Daily Log ───────────── */
-function NotesLogTab() {
-  const today = todayStr();
-  const journal = useCol('journal');
-  const notes = useCol('notes').filter((n) => n.para !== 'archive').sort((a, b) => b.updatedAt - a.updatedAt);
-  const existingEntry = journal.find((j) => j.date === today && j.type === 'free');
-  const [entryText, setEntryText] = useState<string | null>(null);
-  const [noteTitle, setNoteTitle] = useState('');
-  const [noteBody, setNoteBody] = useState('');
-  const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
-
-  const curEntry = entryText ?? existingEntry?.content ?? '';
-
-  return (
-    <div className="grid lg:grid-cols-2 gap-5">
-      <Card className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="font-semibold text-sm">Today&apos;s log · {format(new Date(), 'MMM d')}</div>
-            <div className="text-xs text-muted">Quick reflections, daily notes, or anything on your mind.</div>
-          </div>
-          <Link to="/journal" className="text-xs text-muted hover:text-fg">Full journal →</Link>
-        </div>
-        <Textarea
-          rows={6}
-          value={curEntry}
-          onChange={(e) => setEntryText(e.target.value)}
-          placeholder="What happened today? What needs attention tomorrow?"
-        />
-        <div className="flex justify-end">
-          <Button
-            size="sm"
-            variant="primary"
-            icon={<Check size={14} />}
-            onClick={async () => {
-              await upsert('journal', { id: existingEntry?.id ?? `j_${today}_free`, date: today, type: 'free', content: curEntry });
-              toast('Log saved', undefined, 'success');
-              setEntryText(null);
-            }}
-          >
-            Save log
-          </Button>
-        </div>
-      </Card>
-
-      <Card className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="font-semibold text-sm">Quick notes</div>
-          <Link to="/notes" className="text-xs text-muted hover:text-fg">All notes →</Link>
-        </div>
-        <div className="space-y-2">
-          <Input
-            value={noteTitle}
-            onChange={(e) => setNoteTitle(e.target.value)}
-            placeholder="Note title (e.g. Scholarship links, Meal prep)"
-          />
-          <Textarea
-            rows={4}
-            value={noteBody}
-            onChange={(e) => setNoteBody(e.target.value)}
-            placeholder="Write note..."
-          />
-          <div className="flex justify-end gap-2">
-            {activeNoteId && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setActiveNoteId(null);
-                  setNoteTitle('');
-                  setNoteBody('');
-                }}
-              >
-                New
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={!noteTitle.trim() && !noteBody.trim()}
-              onClick={async () => {
-                await upsert('notes', {
-                  id: activeNoteId ?? undefined,
-                  title: noteTitle.trim() || 'Untitled note',
-                  content: noteBody,
-                  para: 'resources',
-                });
-                toast('Note saved', undefined, 'success');
-                setActiveNoteId(null);
-                setNoteTitle('');
-                setNoteBody('');
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="How often">
+            <Select
+              value={often}
+              onChange={(e) => {
+                const v = e.target.value;
+                set(v === 'daily' || v === 'days' ? { frequency: v } : { frequency: 'weekly', timesPerWeek: Number(v) });
               }}
             >
-              {activeNoteId ? 'Update note' : 'Save note'}
-            </Button>
-          </div>
+              <option value="daily">Every day</option>
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <option key={n} value={n}>
+                  {n === 1 ? 'Once a week' : n === 2 ? 'Twice a week' : `${n} times a week`}
+                </option>
+              ))}
+              {habit?.frequency === 'days' && <option value="days">On the days you picked</option>}
+            </Select>
+          </Field>
+          <Field label="Times on a day">
+            <Input type="number" min={1} value={h.target ?? 1} onChange={(e) => set({ target: Math.max(1, Number(e.target.value) || 1) })} />
+          </Field>
         </div>
-        {notes.length > 0 && (
-          <div className="pt-2 border-t border-line space-y-1 max-h-48 overflow-y-auto">
-            {notes.slice(0, 8).map((n) => (
-              <button
-                key={n.id}
-                onClick={() => {
-                  setActiveNoteId(n.id);
-                  setNoteTitle(n.title);
-                  setNoteBody(n.content);
-                }}
-                className="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-surface-2 flex items-center justify-between gap-2 text-sm"
-              >
-                <span className="truncate font-medium">{n.title || 'Untitled'}</span>
-                <span className="text-[11px] text-faint shrink-0">{format(n.updatedAt, 'MMM d')}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </Card>
-    </div>
+      </form>
+    </Modal>
   );
 }

@@ -136,7 +136,7 @@ function WriteTab({ date, setDate }: { date: string; setDate: (d: string) => voi
           <div className="text-xs text-muted mt-1">{written.size} days written</div>
         </Card>
         <Card className="!p-3">
-          <div className="text-xs font-semibold text-muted uppercase tracking-wider px-1 mb-2">Recent</div>
+          <div className="text-sm text-muted px-1 mb-2">Recent</div>
           <div className="space-y-1 max-h-[50vh] overflow-y-auto">
             {[...entries]
               .sort((a, b) => b.date.localeCompare(a.date))
@@ -298,7 +298,7 @@ function MoodTab() {
           <MoodCheckin />
         </Card>
         <Card className="!p-3">
-          <div className="text-xs font-semibold text-muted uppercase tracking-wider px-1 mb-2">Recent</div>
+          <div className="text-sm text-muted px-1 mb-2">Recent</div>
           {recent.map((m) => (
             <div key={m.id} className="flex items-center gap-3 p-2 rounded-xl hover:bg-surface-2 group">
               <span className="text-2xl">{moodOf(m.mood).emoji}</span>

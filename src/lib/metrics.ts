@@ -117,7 +117,7 @@ export function insights(days: DayMetrics[]): Insight[] {
     ['mood', (d) => d.mood, 'Your mood'],
     ['energy', (d) => d.energy, 'Your energy'],
     ['focus', (d) => (d.focusMin || null), 'Your focus time'],
-    ['tasks', (d) => d.tasksDone, 'Tasks completed'],
+    ['tasks', (d) => d.tasksDone, 'The number of tasks you finish'],
     ['score', (d) => d.score, 'Your Life Score'],
   ];
   const res: Insight[] = [];
@@ -132,7 +132,7 @@ export function insights(days: DayMetrics[]): Insight[] {
         if (dv == null || ov == null) continue;
         (dv ? yes : no).push(ov);
       }
-      if (yes.length < 3 || no.length < 3) continue;
+      if (yes.length < 10 || no.length < 10) continue; // fewer days than this is chance, not a pattern
       const a = avg(yes);
       const b = avg(no);
       if (b <= 0) continue;
